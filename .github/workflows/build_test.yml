@@ -70,3 +70,13 @@ jobs:
       - name: Build fault-lib from a consumer workspace
         working-directory: bazel/consumer-test
         run: bazel build ${{ matrix.config }} //...
+
+  ffi-header:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install header generator
+        run: cargo +stable install cbindgen --version 0.29.2 --locked
+      - name: Check generated C header
+        run: bash src/fault_ffi/tools/generate_header.sh --check
