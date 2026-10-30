@@ -10,7 +10,10 @@
 
 load("//bazel:rust_crate.bzl", "workspace_rust_binary", "workspace_rust_library", "workspace_rust_test")
 
-exports_files(["tests/data/hvac_fault_catalog.json"])
+exports_files([
+    "tests/data/hvac_fault_catalog.json",
+    "tests/data/ivi_fault_catalog.json",
+])
 
 workspace_rust_library(
     name = "fault_lib",
@@ -96,6 +99,7 @@ workspace_rust_binary(
         "tracing",
         "tracing-subscriber",
     ],
+    data = ["tests/data/hvac_fault_catalog.json"],
     deps = [
         ":fault_lib_testutils",
         "//src/common",
