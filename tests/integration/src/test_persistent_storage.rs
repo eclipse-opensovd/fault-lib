@@ -190,6 +190,12 @@ fn clear_scenario_child() {
         "verify" => assert_fault_statuses(&harness, expected),
         "write-failure" => {
             assert_fault_statuses(&harness, [true; 3]);
+            // Check the absent entity while a flush could still succeed.
+            let result = harness.manager.delete_all_faults("absent");
+            assert!(
+                matches!(result, Err(Error::Storage(_))),
+                "expected a missing entity storage error, got {result:?}"
+            );
             // Block snapshot writes even if the tests run with elevated privileges.
             fs::rename(
                 &storage_path,
@@ -201,11 +207,6 @@ fn clear_scenario_child() {
                 harness.manager.delete_fault("hvac", "0xFFFF"),
                 Err(Error::NotFound)
             );
-            assert!(matches!(
-                harness.manager.delete_all_faults("absent"),
-                Err(Error::Storage(_))
-            ));
-
             let result = clear(&harness);
             assert!(
                 matches!(result, Err(Error::Storage(_))),
