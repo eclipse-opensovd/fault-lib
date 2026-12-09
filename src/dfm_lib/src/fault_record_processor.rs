@@ -139,6 +139,8 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
                 state.confirmed_dtc = true;
                 state.pending_dtc = false;
                 state.test_failed_this_operation_cycle = true;
+                state.test_not_completed_this_operation_cycle = false;
+                state.test_not_completed_since_last_clear = false;
                 state.test_failed_since_last_clear = true;
 
                 // ISO 14229: WIR driven by descriptor compliance flags
@@ -157,6 +159,8 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
             fault::LifecycleStage::Passed => {
                 state.test_failed = false;
                 state.pending_dtc = false;
+                state.test_not_completed_this_operation_cycle = false;
+                state.test_not_completed_since_last_clear = false;
 
                 if reset_policy.is_some() {
                     // ISO 14229 aging: confirmed_dtc stays latched until
@@ -1021,5 +1025,32 @@ mod iso14229_tests {
         assert!(state.test_failed_this_operation_cycle);
         assert!(state.test_failed_since_last_clear);
         assert_eq!(state.occurrence_counter, 2);
+    }
+
+    /// A completed test (`Failed` or `Passed`) clears both `test_not_completed_*` flags.
+    #[test]
+    fn completed_test_clears_not_completed_flags() {
+        for stage in [LifecycleStage::Failed, LifecycleStage::Passed] {
+            let storage = Arc::new(InMemoryStorage::new());
+            let mut processor = make_processor(Arc::clone(&storage), make_registry());
+            let path = make_path("test_entity");
+            let fault_id = FaultId::Numeric(42);
+
+            processor.process_record(
+                &path,
+                &make_record(fault_id.clone(), LifecycleStage::NotTested),
+            );
+            processor.process_record(&path, &make_record(fault_id.clone(), stage));
+
+            let state = storage.get("test_entity", &fault_id).unwrap().unwrap();
+            assert!(
+                !state.test_not_completed_this_operation_cycle,
+                "{stage:?} should clear test_not_completed_this_operation_cycle"
+            );
+            assert!(
+                !state.test_not_completed_since_last_clear,
+                "{stage:?} should clear test_not_completed_since_last_clear"
+            );
+        }
     }
 }
