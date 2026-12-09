@@ -210,6 +210,10 @@ mod tests {
             FL_TIMEOUT
         );
         assert_eq!(
+            Error::from(InitError::CatalogVerification(SinkError::TransportDown)).status,
+            FL_TRANSPORT_ERROR
+        );
+        assert_eq!(
             Error::from(ReporterError::CatalogNotInitialized).status,
             FL_NOT_INITIALIZED
         );

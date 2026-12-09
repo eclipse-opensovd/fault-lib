@@ -200,12 +200,7 @@ impl FaultManagerSink {
         }) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => return Err(SinkError::QueueFull),
-            Err(TrySendError::Disconnected(_)) => {
-                return Err(FaultManagerError::SendError(
-                    "Cannot send hash check: channel disconnected".into(),
-                )
-                .into());
-            }
+            Err(TrySendError::Disconnected(_)) => return Err(SinkError::TransportDown),
         }
         self.listen_hash_check_response()
     }
@@ -438,6 +433,22 @@ mod tests {
             hash_check_response_subscriber: None,
         };
         (client, rx)
+    }
+
+    #[test]
+    fn hash_check_reports_transport_down_when_worker_disconnects() {
+        let (client, rx) = new_for_publish_test();
+        let catalog = crate::catalog::FaultCatalogBuilder::new()
+            .json_string(r#"{"id":"test","version":1,"faults":[]}"#)
+            .unwrap()
+            .try_build()
+            .unwrap();
+        drop(rx);
+
+        assert_eq!(
+            client.check_catalog_hash(&catalog),
+            Err(SinkError::TransportDown)
+        );
     }
 
     #[test]
