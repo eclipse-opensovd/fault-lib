@@ -3,11 +3,10 @@
 
 # C ABI: S-Core and OpenSOVD architecture assessment
 
-Reviewed 2026-10-28 against the local ABI-v1 implementation and the sources below.
-**Retain the provider-owned C ABI, downstream C++17 wrapper, and static integration
-default.** The interface design fits the cited interoperability guidance. Full
-S-Core safety qualification and opted-in shared-delivery compliance are not
-established by the current implementation.
+Reviewed 2026-10-28 against ABI v1; repository ownership updated after OpenSOVD
+community alignment. **Keep the C ABI and C++17 wrapper in `fault-lib`, with
+static linking as the integration default.** The current implementation does
+not establish full S-Core safety qualification or shared-delivery compliance.
 
 ## Authority and applicability
 
@@ -96,7 +95,8 @@ all handles and waiting for calls to return is insufficient:
    local `JoinHandle` then detaches. Failed initialization is not proof of quiescence.
 3. Calling threads may retain Rust TLS destructors whose code belongs to the DSO.
 
-The generated header and both READMEs now state the process-lifetime requirement.
+The generated header and [reporter README](README.md) state the process-lifetime
+requirement.
 No unload-safe shutdown/flush operation currently exists. Adding one would require
 an underlying runtime/TLS lifecycle design, not just another wrapper function.
 `FL_OK` remains local acceptance or debounce suppression, not delivery/persistence;
@@ -104,11 +104,11 @@ destruction remains best-effort, not a delivery acknowledgement.
 
 ## Static versus shared delivery
 
-Use the existing Bazel `c_api` static target for source-built S-Core integration.
-It fits DR-002's default, Bzlmod's one-way cross-repository dependency graph and the
-current consumer/example builds. Link **one reporter runtime per process**; separate
-static copies in plugins would duplicate singleton state. Static here describes the
-reporter library, not a claim that the complete application has no shared OS libraries.
+Use the Bazel `c_api` and `cpp_api` static targets for source-built S-Core
+integration. They fit DR-002's default and the current consumer/example builds.
+Link **one reporter runtime per process**; separate static copies in plugins
+would duplicate singleton state. Static here describes the reporter library.
+The application can still depend on shared OS libraries.
 
 Keep the shared targets for development/integration and a future justified opt-in.
 Cross-language runtime encapsulation, multiple processes sharing code or independent
@@ -133,29 +133,27 @@ current static C API. Inspected native Linux artifacts: Cargo release and Bazel
 | RPATH, not RUNPATH, and controlled paths | DSOs have neither tag; the inspected native C++ test executable has RUNPATH to the Cargo build directory | Define installed platform-controlled paths and disable new dtags in the release integration. Development test paths are not a deployment policy. |
 | Static internal dependencies | Inspected DT_NEEDED lists only libc, loader and libgcc_s; no separate fault_lib/common/iceoryx2 DSOs | Retain this composition and review the complete release dependency set. |
 | ABI-compliance CI | Header freshness was previously the only explicit declaration check. Added frozen v1 layout/type/signature/value checks and actual shared-export checks in existing Cargo/Bazel CI. | Preserve those checks; add supported-release binary baselines/`abidiff` or a qualified equivalent and semantic compatibility tests for independent updates. The local baseline is not full release qualification. |
-| Toolchain identity CI gate | Cargo pins nightly-2025-07-14, Bazel pins Rust 1.91.0; downstream Bazel selects 1.91.0 too. No identity gate covers native compilers and all consumers. | Agree the mixed-language interpretation of the decision's same-compiler/version requirement and enforce one approved toolchain set per deployment. Pinning two build paths is not such a gate. |
+| Toolchain identity CI gate | Cargo pins nightly-2025-07-14 and Bazel pins Rust 1.91.0. No identity gate covers native compilers and all consumers. | Agree the mixed-language interpretation of the decision's same-compiler/version requirement and enforce one approved toolchain set per deployment. Pinning two build paths is not such a gate. |
 | Deployment manifest and debug archives | Build IDs exist; no release manifest of versions/checksums/build IDs or corresponding debug archive policy | Implement with the selected release packaging/integration owner. |
 | Documented/reviewed opt-in | No approval established by the cited issue or these local changes | Record deployment need and obtain the module design review required by DR-002 before claiming opted-in delivery compliance. |
 
 ## Repository responsibility
 
-Keep Rust ABI implementation, generated C header, unsafe adaptation, error mapping,
-versioning and C conformance tests in **fault-lib**. They evolve with `Reporter`,
-`FaultApi`, catalogs and the IPC containers. Keep header-only C++17 RAII, C++ tests,
-and examples in **cpp-bindings**, whose declared purpose is C++ application bindings.
-The dependency remains `cpp-bindings -> fault-lib`, with no provider build dependency
-on C++. Neither moving the bridge nor using `cxx` would improve the guarantees above.
+**fault-lib** owns the Rust ABI implementation, generated C header, unsafe
+adaptation, error mapping, versioning and C conformance tests. It also owns the
+header-only C++17 wrapper, C++ tests and reporter example so both interfaces can
+be validated against the same implementation. The wrapper depends on the public
+C ABI; C applications and Rust library builds do not need a C++ compiler.
 
 S-Core-specific adapters, deployment decisions and safety evidence belong with the
 agreed S-Core integration responsibilities. Issue #108 has not resolved the concrete
 `DTC` adapter location or future transport. Preserve the existing iceoryx2 reporting
 path rather than inventing HTTP or mw::com requirements from that discussion.
 
-The paired-checkout override still needs replacement by an immutable provider
-revision after publication. Cross-repository conformance runs already exercise actual
-C/C++ reports through DFM. Formal freedom-from-interference, timing/resource analysis,
-ASIL qualification and MISRA assessment remain integration/safety work; the cited
-documents do not supply that evidence for this implementation.
+The in-tree conformance tests exercise actual C/C++ reports through DFM. Formal
+freedom-from-interference, timing/resource analysis, ASIL qualification and MISRA
+assessment remain integration/safety work; the cited documents do not supply
+that evidence for this implementation.
 
 [delivery]: https://eclipse-score.github.io/score/v0.7.0/design_decisions/DR-002-arch.html
 [considerations]: https://eclipse-score.github.io/score/v0.7.0/design_decisions/DR-002-arch/considerations.html#cross-language-interoperability-c-rust

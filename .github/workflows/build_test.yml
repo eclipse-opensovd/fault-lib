@@ -71,6 +71,22 @@ jobs:
         working-directory: bazel/consumer-test
         run: bazel build ${{ matrix.config }} //...
 
+  cpp-shared-link:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          toolchain: nightly-2025-07-14
+      - name: Install native build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libclang-dev binutils python3
+      - name: Test C++17 consumers against the shared library
+        run: bash src/fault_ffi/tools/test_cpp_cargo.sh
+
   ffi-header:
     runs-on: ubuntu-latest
     steps:
