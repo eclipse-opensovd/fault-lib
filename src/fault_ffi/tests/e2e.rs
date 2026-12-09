@@ -132,7 +132,7 @@ fn native_consumers_and_ipc_scenarios() {
     check_shared_exports();
     let dir = tempfile::tempdir().unwrap();
     // Bazel supplies a compiled C consumer. Cargo compiles the same source
-    // against its cdylib. This repository needs no C++ wrapper or compiler.
+    // against its cdylib.
     let c = if let Ok(c) = env::var("FAULT_FFI_C_CONSUMER") {
         PathBuf::from(c)
     } else {
@@ -142,22 +142,22 @@ fn native_consumers_and_ipc_scenarios() {
     };
     let c = fs::canonicalize(c).unwrap();
     success(Command::new(&c).output().unwrap());
-    // Optional downstream executables implement the fixture protocol documented
-    // in README.md. Only paths cross the repository boundary, never source deps.
+    // Bazel and the shared-link runner supply both C++ executables. Plain Cargo
+    // tests omit both so the C ABI can still be tested without a C++ compiler.
     let cpp = env::var("FAULT_FFI_CPP_CONSUMER").ok();
     let example = env::var("FAULT_FFI_EXAMPLE").ok();
     assert_eq!(
         cpp.is_some(),
         example.is_some(),
-        "supply both downstream executables"
+        "supply both C++ executables"
     );
-    let downstream = cpp.zip(example).map(|(cpp, example)| {
+    let cpp_executables = cpp.zip(example).map(|(cpp, example)| {
         (
             fs::canonicalize(cpp).unwrap(),
             fs::canonicalize(example).unwrap(),
         )
     });
-    if let Some((cpp, _)) = &downstream {
+    if let Some((cpp, _)) = &cpp_executables {
         success(Command::new(cpp).output().unwrap());
     }
     for scenario in ["offline", "mismatch", "positive"] {
@@ -166,7 +166,7 @@ fn native_consumers_and_ipc_scenarios() {
             .args(["--exact", "scenario_child", "--nocapture"])
             .env("FAULT_FFI_SCENARIO", scenario)
             .env("FAULT_FFI_C_CONSUMER", &c);
-        if let Some((cpp, example)) = &downstream {
+        if let Some((cpp, example)) = &cpp_executables {
             child
                 .env("FAULT_FFI_CPP_CONSUMER", cpp)
                 .env("FAULT_FFI_EXAMPLE", example);
