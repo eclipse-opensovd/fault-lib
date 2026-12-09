@@ -52,6 +52,14 @@ cc_library(
     deps = [":fault_ffi_static"],
 )
 
+cc_library(
+    name = "cpp_api",
+    hdrs = ["include/fault_ffi.hpp"],
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+    deps = [":c_api"],
+)
+
 rust_test(
     name = "tests",
     size = "small",
@@ -76,6 +84,22 @@ cc_test(
     deps = [":c_api"],
 )
 
+cc_test(
+    name = "cpp_consumer",
+    size = "small",
+    srcs = ["tests/consumer.cpp"],
+    copts = [
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-pthread",
+    ],
+    linkopts = ["-pthread"],
+    deps = [":cpp_api"],
+)
+
 rust_test(
     name = "e2e",
     size = "small",
@@ -84,11 +108,15 @@ rust_test(
     crate_root = "tests/e2e.rs",
     data = [
         ":c_consumer",
+        ":cpp_consumer",
         ":fault_ffi_shared",
+        "//examples/cpp_reporter",
     ],
     edition = "2024",
     env = {
         "FAULT_FFI_C_CONSUMER": "$(rootpath :c_consumer)",
+        "FAULT_FFI_CPP_CONSUMER": "$(rootpath :cpp_consumer)",
+        "FAULT_FFI_EXAMPLE": "$(rootpath //examples/cpp_reporter)",
         "FAULT_FFI_SHARED_LIBRARY": "$(rootpath :fault_ffi_shared)",
     },
     tags = [
