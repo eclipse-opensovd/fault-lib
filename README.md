@@ -31,14 +31,14 @@ fault-lib/
 ├── tests/
 │   └── integration/     # Integration tests (fault-lib ↔ DFM end-to-end)
 ├── examples/            # Runnable examples (DFM, SOVD fault manager, tst_app)
-├── docs/                # Sphinx / mdBook documentation
+├── docs/                # Sphinx documentation
 │   └── design/          # Architecture & design decisions
 ├── .github/workflows/   # CI/CD pipelines
 ├── .vscode/             # Recommended VS Code settings
-├── BUILD                # Root Bazel targets
+├── bazel/               # Bazel macros and consumer test
+├── BUILD.bazel          # Root Bazel targets
 ├── MODULE.bazel         # Bazel module dependencies (bzlmod)
 ├── Cargo.toml           # Rust workspace root
-├── project_config.bzl   # Project metadata for Bazel macros
 ├── LICENSE              # Apache-2.0
 └── README.md            # This file
 ```
@@ -141,7 +141,6 @@ To run them locally before pushing:
 
 ```sh
 cargo fmt --all -- --check
-bazel test //:format.check
 ```
 
 ### Lint
@@ -161,11 +160,11 @@ bazel build //src/...
 bazel test //...
 ```
 
-### External Bazel consumer smoke
+### External Bazel consumer
 
 ```sh
-cd ci/external_consumer
-bazel build //:fault_lib_external_consumer_smoke
+cd bazel/consumer-test
+bazel build //...
 ```
 
 ### Miri (Undefined Behavior)
@@ -200,21 +199,4 @@ cargo deny check
 |----------|-------------|
 | [Design](docs/design/design.md) | Architecture and design decisions |
 
-To run a live preview of the documentation locally:
-
-```sh
-bazel run //docs:live_preview
-```
-
----
-
-## ⚙️ `project_config.bzl`
-
-Project-specific metadata used by Bazel macros (e.g., `dash_license_checker`):
-
-```python
-PROJECT_CONFIG = {
-    "asil_level": "QM",
-    "source_code": ["rust"],
-}
-```
+To build the documentation locally, see [docs/README.md](docs/README.md).
