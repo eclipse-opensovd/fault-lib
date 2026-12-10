@@ -32,17 +32,31 @@ jobs:
       rust-version: "nightly-2025-07-14"
       cargo-locked: true
       cargo-test-args: "--workspace --all-targets"
-      bazel-enabled: true
-      bazel-build-targets: "//src/... //tests/..."
-      bazel-test-targets: "//src/... //tests/..."
 
-  external-consumer-smoke:
-    runs-on: ubuntu-latest
+  bazel:
+    name: Bazel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu
+            runner: ubuntu-latest
+            config: ""
+          - name: macOS
+            runner: macos-latest
+            config: --config=macos-clt
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: bazel-contrib/setup-bazel@0.15.0
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          bazelisk-cache: true
-      - name: Build public libraries as an external consumer
-        working-directory: ci/external_consumer
-        run: bazel build //:fault_lib_external_consumer_smoke
+          submodules: false
+      - name: Install Bazelisk
+        uses: bazelbuild/setup-bazelisk@b39c379c82683a5f25d34f0d062761f62693e0b2 # v3.0.0
+      - name: Build Bazel targets
+        run: bazel build ${{ matrix.config }} //...
+      - name: Run Bazel tests
+        run: bazel test ${{ matrix.config }} //...
+      - name: Build fault-lib from a consumer workspace
+        working-directory: bazel/consumer-test
+        run: bazel build ${{ matrix.config }} //...
