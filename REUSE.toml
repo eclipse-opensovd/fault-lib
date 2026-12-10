@@ -24,6 +24,8 @@ path = [
   "ci/external_consumer/.bazelversion",
   ".yamlfmt",
   "Cargo.lock",
+  "**/uv.lock",
+  "uv.lock",
   ".vscode/extensions.json",
   ".vscode/settings.json",
 ]
