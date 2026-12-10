@@ -1,5 +1,5 @@
 {
-  "checksum": "dba55a103e51aa262ab63375e244c47015c9677d2785a6dd8061f09ec3a7b7ee",
+  "checksum": "845e1de4e696ef9f3c9c5eebc1e58aa4f4f6a0d376d81ebb931d72cca2991022",
   "crates": {
     "adler32 1.2.0": {
       "name": "adler32",
@@ -3088,7 +3088,7 @@
           },
           "strip_prefix": "iceoryx2-bb/derive-macros",
           "patches": [
-            "@@//patches:iceoryx2_bb_derive_macros_readme.patch"
+            "@@toolchain_utils++toolchain_export+score_fault_lib_crate_inputs//patches:iceoryx2_bb_derive_macros_readme.patch"
           ]
         }
       },

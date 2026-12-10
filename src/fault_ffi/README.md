@@ -46,21 +46,20 @@ and CI controls listed in the assessment.
 
 The C++ target moves from `@opensovd_cpp_bindings//:fault_reporter` to
 `@score_fault_lib//src/fault_ffi:cpp_api` when `fault-lib` is a dependency module.
-For a Bazel integration, the consumer root needs the non-registry overrides and
-Rust 1.91.0 toolchain selection in [`MODULE.bazel`](../../MODULE.bazel), plus the
-registry and baselibs build settings in [`.bazelrc`](../../.bazelrc). Bzlmod
-does not inherit these settings from dependencies. The checked-in crate universe
-lock is generated for `fault-lib` as the root. With `rules_rust` 0.67.0, use a
-`local_path_override` to a writable copy at the matching revision and regenerate
-that copy's lock from the consumer root before building the application:
+Declare `bazel_dep(name = "score_fault_lib", version = "0.0.1")` and pin a
+provider commit with `git_override` or a provider archive with `archive_override`
+and its integrity hash. Bazel uses the provider's checked-in `crates.lock`
+directly; the consumer does not need to regenerate it.
 
-```sh
-CARGO_BAZEL_REPIN=true CARGO_BAZEL_REPIN_ONLY=score_fault_lib_crates \
-    bazel build @score_fault_lib//src/fault_ffi:cpp_api
-```
+Start from [`ci/external_consumer`](../../ci/external_consumer/) for the
+consumer's module dependencies, overrides, registries, build settings and Rust
+toolchain. The fixture builds the Rust libraries from a local checkout. To
+build from an immutable provider pin, replace its `local_path_override` with
+the pin described above. Declare `rules_cc` directly if the consumer loads
+`cc_binary` or `cc_test` from it. Bzlmod does not inherit these settings from
+dependencies.
 
-Keep the consumer-specific lock separate from `fault-lib`'s root lock. For
-binary integration, build `libfault_ffi` in `fault-lib` and link against it
+For binary integration, build `libfault_ffi` in `fault-lib` and link against it
 with both headers from the same revision.
 
 ## C++17 contract
@@ -166,6 +165,21 @@ unit tests without the native/IPC tests.
 
 Unsafe code is confined to `src/boundary.rs` and boundary integration tests.
 The original workspace's unsafe-code prohibition is unchanged for other crates.
+
+### Verify an immutable Bazel pin
+
+When changing `rules_rust`, `crates.lock`, or the iceoryx2 patch wiring, pin the
+candidate commit or an integrity-checked archive from a separate Bazel root.
+Use the [consumer settings above](#build-and-link) and the Bazel version in
+[`.bazelversion`](../../.bazelversion). From the consumer root, run:
+
+```sh
+env -u CARGO_BAZEL_REPIN -u REPIN -u CARGO_BAZEL_REPIN_ONLY \
+    bazel build @score_fault_lib//src/fault_ffi:cpp_api
+```
+
+The build should succeed using the provider's checked-in lock, without a
+writable provider override.
 
 ### Conformance test harness
 
