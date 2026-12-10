@@ -21,7 +21,7 @@ defined by ISO 14229 (UDS) and exposes fault state through an
 
 ## 📂 Project Structure
 
-```
+```text
 fault-lib/
 ├── src/
 │   ├── common/          # Shared types: FaultId, FaultRecord, FaultCatalog, debounce …
@@ -84,7 +84,7 @@ cargo run -p dfm_lib --example dfm
 The `dfm` process uses hardcoded fault catalogs matching the JSON files in
 `src/fault_lib/tests/data/`.  When ready you will see:
 
-```
+```text
 [INFO  dfm_lib::fault_lib_communicator] FaultLibCommunicator listening...
 ```
 
@@ -174,10 +174,22 @@ bazel build //:fault_lib_external_consumer_smoke
 cargo +nightly miri test --workspace
 ```
 
-### Copyright headers
+### Pre-commit hooks
+
+Formatting, linting and license headers are checked by the [pre-commit](https://pre-commit.com/)
+hooks. Running them requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
-bazel test //:copyright.check
+# Run all hooks
+uv run --group tools prek run --all-files
+# Install them as Git hooks
+uv run --group tools prek install
+```
+
+### Dependency policy
+
+```sh
+cargo deny check
 ```
 
 ---

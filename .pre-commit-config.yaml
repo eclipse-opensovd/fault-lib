@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+        # VS Code settings are JSON with comments.
+        exclude: ^\.vscode/
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: '\.(patch|diff)$'
+      - id: mixed-line-ending
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.48.0
+    hooks:
+      - id: markdownlint
+        # Community text, not maintained here.
+        exclude: ^CODE_OF_CONDUCT\.md$
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.12
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/koalaman/shellcheck-precommit
+    rev: v0.11.0
+    hooks:
+      - id: shellcheck
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+  - repo: local
+    hooks:
+      - id: reuse-lint
+        name: reuse lint
+        entry: reuse lint
+        language: system
+        pass_filenames: false
+  - repo: https://github.com/eclipse-opensovd/cicd-workflows
+    rev: febc566231f4ff6fafec78c91078e381666120f9
+    hooks:
+      - id: reuse-annotate
+        args:
+          - --copyright=The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
+          - --license=Apache-2.0
+          - --template=opensovd
+        # Existing headers are kept: files with another copyright holder, files ported from
+        # the classic-diagnostic-adapter, and files whose license is declared in REUSE.toml.
+        exclude: |
+          (?x)^(
+            LICENSE|NOTICE|CONTRIBUTORS|\.bazelversion|\.gitignore|\.markdownlint\.yaml|\.yamlfmt|
+            CODE_OF_CONDUCT\.md|CONTRIBUTING\.md|deny\.toml|ruff\.toml|src/BUILD|
+            \.github/(dependabot\.yml|scripts/advisory-issues\.js)|
+            \.github/workflows/(advisories|generate_documentation|pr-label-.*)\.yml|
+            \.reuse/.*|\.vscode/.*|docs/(conf\.py|index\.rst|design/design\.md|_static/.*)|
+            .*\.(drawio|json|lock|patch|svg)
+          )$
+      # Existing Rust sources do not follow these two rules yet.
+      - id: no-unicode-check
+        exclude: \.rs$
+      - id: no-banner-comment-check
+        exclude: \.rs$|^docs/conf\.py$
+      - id: validate-cargo-lints
+      - id: cargo-fmt
+        args: [--toolchain=nightly-2025-07-14, --all, --, --check]
+      - id: cargo-clippy
+        args: [--toolchain=nightly-2025-07-14, --workspace, --all-targets, --locked, --, --deny=warnings]
+      # Adopting the shared rustfmt settings reformats sources, run with --hook-stage manual.
+      - id: check-hooks
+        stages: [manual]
