@@ -20,8 +20,8 @@ SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = [
+  "**/.bazelversion",
   ".bazelversion",
-  "ci/external_consumer/.bazelversion",
   ".yamlfmt",
   "Cargo.lock",
   "**/uv.lock",

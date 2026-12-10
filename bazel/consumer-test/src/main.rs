@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
 
+use common::fault::FaultId;
 use dfm_lib::DfmQueryApi;
 use fault_lib::{FaultApi, FaultSinkApi, reporter::ReporterApi};
 
@@ -15,4 +16,5 @@ fn main() {
     let _ = accepts_fault_sink as fn(&dyn FaultSinkApi);
     let _ = accepts_reporter as fn(&dyn ReporterApi);
     assert_send_sync::<FaultApi>();
+    println!("{:?}", FaultId::Numeric(1));
 }

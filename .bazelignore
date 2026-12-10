@@ -8,8 +8,7 @@
 # terms of the Apache License Version 2.0 which is available at
 # https://www.apache.org/licenses/LICENSE-2.0
 
-# project_config.bzl
-PROJECT_CONFIG = {
-    "asil_level": "QM",
-    "source_code": ["rust"],
-}
+.venv
+bazel/consumer-test
+docs/.venv
+target

@@ -8,8 +8,15 @@
 # terms of the Apache License Version 2.0 which is available at
 # https://www.apache.org/licenses/LICENSE-2.0
 
-package(default_visibility = ["//visibility:public"])
+load("@rules_rust//rust:defs.bzl", "rust_binary")
 
-exports_files([
-    "iceoryx2_bb_derive_macros_readme.patch",
-])
+rust_binary(
+    name = "consumer",
+    srcs = ["src/main.rs"],
+    edition = "2024",
+    deps = [
+        "@score_fault_lib//:common",
+        "@score_fault_lib//:dfm_lib",
+        "@score_fault_lib//:fault_lib",
+    ],
+)

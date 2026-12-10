@@ -73,11 +73,12 @@ repos:
         # the classic-diagnostic-adapter, and files whose license is declared in REUSE.toml.
         exclude: |
           (?x)^(
-            LICENSE|NOTICE|CONTRIBUTORS|\.bazelversion|\.gitignore|\.markdownlint\.yaml|\.yamlfmt|
-            CODE_OF_CONDUCT\.md|CONTRIBUTING\.md|deny\.toml|ruff\.toml|src/BUILD|
+            LICENSE|NOTICE|CONTRIBUTORS|(.*/)?\.bazelversion|\.gitignore|\.markdownlint\.yaml|\.yamlfmt|
+            CODE_OF_CONDUCT\.md|CONTRIBUTING\.md|deny\.toml|ruff\.toml|
             \.github/(dependabot\.yml|scripts/advisory-issues\.js)|
-            \.github/workflows/(advisories|generate_documentation|pr-label-.*)\.yml|
-            \.reuse/.*|\.vscode/.*|docs/(conf\.py|index\.rst|design/design\.md|_static/.*)|
+            \.github/workflows/(advisories|pr-label-.*)\.yml|
+            \.reuse/.*|\.vscode/.*|docs/(conf\.py|Dockerfile|README\.md|fault_lib_trace\.toml|pyproject\.toml|rebuild_docs\.sh)|
+            docs/(index\.rst|01_about/01_traceability\.rst|03_architecture/01_overview\.rst|design/design\.md|_static/.*)|
             .*\.(drawio|json|lock|patch|svg)
           )$
       # Existing Rust sources do not follow these two rules yet.

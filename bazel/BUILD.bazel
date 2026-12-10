@@ -8,11 +8,4 @@
 # terms of the Apache License Version 2.0 which is available at
 # https://www.apache.org/licenses/LICENSE-2.0
 
-# Needed for Dash tool to check python dependency licenses.
-filegroup(
-    name = "cargo_lock",
-    srcs = [
-        "//:Cargo.lock",
-    ],
-    visibility = ["//visibility:public"],
-)
+exports_files(["rust_crate.bzl"])

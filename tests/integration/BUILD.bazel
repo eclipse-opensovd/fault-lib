@@ -8,27 +8,26 @@
 # terms of the Apache License Version 2.0 which is available at
 # https://www.apache.org/licenses/LICENSE-2.0
 
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//bazel:rust_crate.bzl", "workspace_rust_test")
 
-filegroup(
-    name = "integration_srcs",
-    srcs = glob(["src/**/*.rs"]),
-)
-
-# E2E integration tests exercising the full fault-lib → DFM pipeline
+# E2E integration tests exercising the full fault-lib -> DFM pipeline
 # without iceoryx2 IPC (in-process wiring only).
-rust_test(
-    name = "tests",
-    srcs = [":integration_srcs"],
-    edition = "2024",
+workspace_rust_test(
+    name = "integration_test",
+    srcs = glob(["src/**/*.rs"]),
+    crate_deps = [
+        "serde_json",
+        "serial_test",
+        "tempfile",
+        "tracing",
+        "tracing-subscriber",
+    ],
+    crate_root = "src/lib.rs",
     deps = [
         "//src/common",
         "//src/dfm_lib",
         "//src/fault_lib",
-        "@score_fault_lib_crates//:tracing",
-        "@score_fault_lib_crates//:tracing-subscriber",
-        "@score_fault_lib_crates//:serde_json",
-        "@score_fault_lib_crates//:serial_test",
-        "@score_fault_lib_crates//:tempfile",
     ],
+    # Uses machine-wide iceoryx2 shared memory, must not run next to other tests.
+    tags = ["exclusive"],
 )

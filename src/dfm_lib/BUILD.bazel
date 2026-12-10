@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+
+load("//bazel:rust_crate.bzl", "workspace_rust_binary", "workspace_rust_library", "workspace_rust_test")
+
+workspace_rust_library(
+    name = "dfm_lib",
+    srcs = glob(["src/**/*.rs"]),
+    crate_deps = [
+        "iceoryx2",
+        "iceoryx2-bb-container",
+        "rust_kvs",
+        "serde_json",
+        "thiserror",
+        "tracing",
+    ],
+    crate_name = "dfm_lib",
+    crate_root = "src/lib.rs",
+    deps = ["//src/common"],
+)
+
+workspace_rust_test(
+    name = "dfm_lib_test",
+    crate = ":dfm_lib",
+    crate_deps = [
+        "mockall",
+        "serial_test",
+        "tempfile",
+        "tracing-subscriber",
+    ],
+    # Uses machine-wide iceoryx2 shared memory, must not run next to other tests.
+    tags = ["exclusive"],
+)
+
+workspace_rust_binary(
+    name = "dfm",
+    srcs = ["examples/dfm.rs"],
+    crate_deps = [
+        "tempfile",
+        "tracing",
+        "tracing-subscriber",
+    ],
+    deps = [
+        ":dfm_lib",
+        "//src/common",
+    ],
+)
+
+workspace_rust_binary(
+    name = "sovd_fm",
+    srcs = ["examples/sovd_fault_manager.rs"],
+    crate_deps = ["tempfile"],
+    deps = [
+        ":dfm_lib",
+        "//src/common",
+    ],
+)
