@@ -91,6 +91,4 @@ repos:
         args: [--toolchain=nightly-2025-07-14, --all, --, --check]
       - id: cargo-clippy
         args: [--toolchain=nightly-2025-07-14, --workspace, --all-targets, --locked, --, --deny=warnings]
-      # Adopting the shared rustfmt settings reformats sources, run with --hook-stage manual.
       - id: check-hooks
-        stages: [manual]

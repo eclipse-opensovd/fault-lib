@@ -9,3 +9,12 @@
 # https://www.apache.org/licenses/LICENSE-2.0
 
 max_width = 100
+style_edition = "2024"
+newline_style = "Unix"
+group_imports = "StdExternalCrate"
+imports_granularity = "Crate"
+unstable_features = true
+format_strings = true
+hex_literal_case = "Upper"
+error_on_line_overflow = true
+error_on_unformatted = true
