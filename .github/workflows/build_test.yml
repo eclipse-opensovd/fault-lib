@@ -26,12 +26,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    uses: eclipse-opensovd/cicd-workflows/.github/workflows/build-and-test.yml@fef5cc7b2d4c4c6593b105402fbf4edd54db7d5a
-    with:
-      rust-version: "nightly-2025-07-14"
-      cargo-locked: true
-      cargo-test-args: "--workspace --all-targets"
+  cargo:
+    name: Cargo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          submodules: false
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          toolchain: nightly-2025-07-14
+      - name: Build
+        run: cargo build --locked --workspace
+      - name: Run tests
+        run: cargo test --locked --workspace --all-targets
 
   bazel:
     name: Bazel (${{ matrix.name }})
