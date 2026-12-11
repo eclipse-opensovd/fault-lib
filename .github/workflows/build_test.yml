@@ -33,7 +33,7 @@ jobs:
       cargo-locked: true
       cargo-test-args: "--workspace --all-targets"
       bazel-enabled: true
-      bazel-build-targets: "//src/... //tests/..."
+      bazel-build-targets: "//src/... //tests/... //examples/cpp_reporter"
       bazel-test-targets: "//src/... //tests/..."
 
   external-consumer-smoke:
@@ -46,3 +46,27 @@ jobs:
       - name: Build public libraries as an external consumer
         working-directory: ci/external_consumer
         run: bazel build //:fault_lib_external_consumer_smoke
+
+  cpp-shared-link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly-2025-07-14
+      - name: Install native build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libclang-dev binutils python3
+      - name: Test C++17 consumers against the shared library
+        run: bash src/fault_ffi/tools/test_cpp_cargo.sh
+
+  ffi-header:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install header generator
+        run: cargo +stable install cbindgen --version 0.29.2 --locked
+      - name: Check generated C header
+        run: bash src/fault_ffi/tools/generate_header.sh --check

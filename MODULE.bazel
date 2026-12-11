@@ -81,12 +81,24 @@ rust.toolchain(
     versions = ["1.91.0"],
 )
 
+# Crate universe hashes the canonical Cargo manifest and patch labels. Export
+# both through the same repository name in provider and consumer roots.
+bazel_dep(name = "toolchain_utils", version = "1.0.2")
+
+crate_inputs = use_extension("@toolchain_utils//toolchain/export:defs.bzl", "toolchain_export")
+crate_inputs.symlink(
+    name = "score_fault_lib_crate_inputs",
+    target = "//:Cargo.toml",
+)
+use_repo(crate_inputs, "score_fault_lib_crate_inputs")
+
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 crate.from_cargo(
     name = "score_fault_lib_crates",
     cargo_lockfile = "//:Cargo.lock",
+    lockfile = "//:crates.lock",
     manifests = [
-        "//:Cargo.toml",
+        "@score_fault_lib_crate_inputs//:Cargo.toml",
     ],
 )
 use_repo(crate, "score_fault_lib_crates")
@@ -109,6 +121,6 @@ bazel_dep(name = "score_cli_helper", version = "0.1.2")
 
 crate.annotation(
     crate = "iceoryx2-bb-derive-macros",
-    patches = ["//patches:iceoryx2_bb_derive_macros_readme.patch"],
+    patches = ["@score_fault_lib_crate_inputs//patches:iceoryx2_bb_derive_macros_readme.patch"],
     repositories = ["score_fault_lib_crates"],
 )

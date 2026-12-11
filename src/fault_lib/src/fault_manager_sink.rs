@@ -200,12 +200,7 @@ impl FaultManagerSink {
         }) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => return Err(SinkError::QueueFull),
-            Err(TrySendError::Disconnected(_)) => {
-                return Err(FaultManagerError::SendError(
-                    "Cannot send hash check: channel disconnected".into(),
-                )
-                .into());
-            }
+            Err(TrySendError::Disconnected(_)) => return Err(SinkError::TransportDown),
         }
         self.listen_hash_check_response()
     }
@@ -266,6 +261,25 @@ fn is_valid_path(path: &str) -> bool {
         .all(|c| c.is_alphanumeric() || c == '/' || c == '.' || c == '-' || c == '_')
 }
 
+/// Validate before mutating reporter debounce state or enqueueing for IPC.
+pub(crate) fn validate_path(path: &str) -> Result<(), SinkError> {
+    if path.len() > MAX_PATH_LENGTH {
+        return Err(SinkError::BadDescriptor(alloc::borrow::Cow::Owned(
+            format!(
+                "path too long: {} bytes (max {})",
+                path.len(),
+                MAX_PATH_LENGTH
+            ),
+        )));
+    }
+    if !path.is_ascii() || !is_valid_path(path) {
+        return Err(SinkError::BadDescriptor(alloc::borrow::Cow::Borrowed(
+            "invalid path format",
+        )));
+    }
+    Ok(())
+}
+
 /// API to be used by the modules of the fault-lib which need to communicate with
 /// Diagnostic Fault Manager. This trait shall never become public
 impl FaultSinkApi for FaultManagerSink {
@@ -291,21 +305,7 @@ impl FaultSinkApi for FaultManagerSink {
     /// Paths exceeding 128 bytes are rejected with [`SinkError::BadDescriptor`]
     /// rather than silently truncated.
     fn publish(&self, path: &str, record: FaultRecord) -> Result<(), SinkError> {
-        // Validate path before IPC
-        if path.len() > MAX_PATH_LENGTH {
-            return Err(SinkError::BadDescriptor(alloc::borrow::Cow::Owned(
-                format!(
-                    "path too long: {} bytes (max {})",
-                    path.len(),
-                    MAX_PATH_LENGTH
-                ),
-            )));
-        }
-        if !is_valid_path(path) {
-            return Err(SinkError::BadDescriptor(alloc::borrow::Cow::Borrowed(
-                "invalid path format",
-            )));
-        }
+        validate_path(path)?;
 
         let long_path = to_static_long_string(path).map_err(|_| {
             SinkError::BadDescriptor(alloc::borrow::Cow::Owned(format!(
@@ -433,6 +433,22 @@ mod tests {
             hash_check_response_subscriber: None,
         };
         (client, rx)
+    }
+
+    #[test]
+    fn hash_check_reports_transport_down_when_worker_disconnects() {
+        let (client, rx) = new_for_publish_test();
+        let catalog = crate::catalog::FaultCatalogBuilder::new()
+            .json_string(r#"{"id":"test","version":1,"faults":[]}"#)
+            .unwrap()
+            .try_build()
+            .unwrap();
+        drop(rx);
+
+        assert_eq!(
+            client.check_catalog_hash(&catalog),
+            Err(SinkError::TransportDown)
+        );
     }
 
     #[test]

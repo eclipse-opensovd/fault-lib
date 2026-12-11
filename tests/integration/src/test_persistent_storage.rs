@@ -11,16 +11,16 @@
  */
 //! Persistent storage tests.
 //!
-//! Verifies that fault state survives across DFM restarts by using the
-//! real `KvsSovdFaultStateStorage` (backed by JSON files on disk).
-//! This is analogous to persistency module's CIT flush/reload tests.
-//!
-//! NOTE: All tests use the shared KVS storage directory (process-wide KVS pool
-//! constraint) and must be annotated with `#[serial]`.
+//! Tests using the shared KVS directory must run serially. The clear tests
+//! use separate processes and private directories to exercise disk reloads.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use common::fault::*;
+use std::{env, fs, path::PathBuf, process::Command};
+
+use common::{fault::*, types::to_static_short_string};
+use dfm_lib::sovd_fault_manager::Error;
 use serial_test::serial;
+use tempfile::TempDir;
 
 use crate::helpers::*;
 
@@ -87,87 +87,161 @@ fn fault_state_survives_dfm_restart() {
     }
 }
 
-/// **Scenario**: Delete individual fault clears it from persistent storage.
-///
-/// After clearing a specific fault via the SOVD delete API, subsequent
-/// queries should return default (cleared) status for that fault.
 #[test]
-#[serial]
 fn delete_fault_clears_persistent_state() {
-    let mut harness = TestHarness::new(vec![hvac_catalog_config()]);
-    harness.clean_catalogs(&["hvac"]);
-    let path = make_path("hvac");
-
-    // Report fault.
-    let record = make_fault_record(FaultId::Numeric(0x7001), LifecycleStage::Failed);
-    harness.processor.process_record(&path, &record);
-
-    // Confirm fault is stored.
-    let (fault, _) = harness.manager.get_fault("hvac", "0x7001").unwrap();
-    assert_eq!(
-        fault.typed_status.as_ref().unwrap().confirmed_dtc,
-        Some(true)
-    );
-
-    // Delete the fault.
-    harness.manager.delete_fault("hvac", "0x7001").unwrap();
-
-    // Query again — should return default status (all flags cleared).
-    let faults = harness.manager.get_all_faults("hvac").unwrap();
-    let fault = faults.iter().find(|f| f.code == "0x7001").unwrap();
-    let status = fault.typed_status.as_ref().unwrap();
-    assert_eq!(
-        status.test_failed,
-        Some(false),
-        "Deleted fault should have default status"
-    );
-    assert_eq!(status.confirmed_dtc, Some(false));
+    run_clear_scenario("single", &["seed", "clear", "verify"]);
 }
 
-/// **Scenario**: Delete all faults clears the entire catalog's persistent state.
 #[test]
-#[serial]
 fn delete_all_faults_clears_persistent_state() {
-    let mut harness = TestHarness::new(vec![hvac_catalog_config()]);
-    harness.clean_catalogs(&["hvac"]);
-    let path = make_path("hvac");
+    run_clear_scenario("all", &["seed", "clear", "verify"]);
+}
 
-    // Report both HVAC faults.
-    let record1 = make_fault_record(FaultId::Numeric(0x7001), LifecycleStage::Failed);
-    let record2 = make_fault_record(
-        FaultId::Text(
-            common::types::to_static_short_string("hvac.blower.speed_sensor_mismatch").unwrap(),
-        ),
-        LifecycleStage::Failed,
+#[test]
+fn delete_fault_reports_snapshot_write_failure() {
+    run_clear_scenario("single", &["seed", "write-failure"]);
+}
+
+#[test]
+fn delete_all_faults_reports_snapshot_write_failure() {
+    run_clear_scenario("all", &["seed", "write-failure"]);
+}
+
+const BLOWER_CODE: &str = "hvac.blower.speed_sensor_mismatch";
+const DISPLAY_CODE: &str = "ivi.display.init_timeout";
+const CHILD_COMPLETE: &str = "SOVD clear phase completed";
+
+fn run_clear_scenario(operation: &str, phases: &[&str]) {
+    let temp_dir = TempDir::new().unwrap();
+    let storage_path = temp_dir.path().join("storage");
+    fs::create_dir(&storage_path).unwrap();
+    let executable = env::current_exe().unwrap();
+
+    for phase in phases {
+        let output = Command::new(&executable)
+            .args([
+                "--ignored",
+                "--exact",
+                "test_persistent_storage::clear_scenario_child",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("SOVD_CLEAR_TEST_STORAGE", &storage_path)
+            .env("SOVD_CLEAR_TEST_OPERATION", operation)
+            .env("SOVD_CLEAR_TEST_PHASE", phase)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.lines().any(|line| line == CHILD_COMPLETE),
+            "{operation} clear: {phase} child exited with {}\nstdout:\n{stdout}\nstderr:\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+#[ignore = "spawned by the clear persistence tests"]
+fn clear_scenario_child() {
+    let Some(storage_path) = env::var_os("SOVD_CLEAR_TEST_STORAGE").map(PathBuf::from) else {
+        return;
+    };
+    let phase = env::var("SOVD_CLEAR_TEST_PHASE").unwrap();
+    let mut harness = TestHarness::with_storage_path(
+        vec![hvac_catalog_config(), ivi_catalog_config()],
+        &storage_path,
     );
-    harness.processor.process_record(&path, &record1);
-    harness.processor.process_record(&path, &record2);
+    let (single, expected) = match env::var("SOVD_CLEAR_TEST_OPERATION").unwrap().as_str() {
+        "single" => (true, [false, true, true]),
+        "all" => (false, [false, false, true]),
+        operation => panic!("unknown clear operation: {operation}"),
+    };
+    let clear = |harness: &TestHarness| {
+        if single {
+            harness.manager.delete_fault("hvac", "0x7001")
+        } else {
+            harness.manager.delete_all_faults("hvac")
+        }
+    };
 
-    // Verify both are stored.
-    let faults = harness.manager.get_all_faults("hvac").unwrap();
-    let all_confirmed = faults
-        .iter()
-        .all(|f| f.typed_status.as_ref().unwrap().confirmed_dtc == Some(true));
-    assert!(all_confirmed, "Both faults should be confirmed");
+    match phase.as_str() {
+        "seed" => {
+            for (path, fault_id) in [
+                ("hvac", FaultId::Numeric(0x7001)),
+                (
+                    "hvac",
+                    FaultId::Text(to_static_short_string(BLOWER_CODE).unwrap()),
+                ),
+                (
+                    "ivi",
+                    FaultId::Text(to_static_short_string(DISPLAY_CODE).unwrap()),
+                ),
+            ] {
+                let record = make_fault_record(fault_id, LifecycleStage::Failed);
+                harness.processor.process_record(&make_path(path), &record);
+            }
+        }
+        "clear" => {
+            assert_fault_statuses(&harness, [true; 3]);
+            clear(&harness).unwrap();
+            assert_fault_statuses(&harness, expected);
+        }
+        "verify" => assert_fault_statuses(&harness, expected),
+        "write-failure" => {
+            assert_fault_statuses(&harness, [true; 3]);
+            // Check the absent entity while a flush could still succeed.
+            let result = harness.manager.delete_all_faults("absent");
+            assert!(
+                matches!(result, Err(Error::Storage(_))),
+                "expected a missing entity storage error, got {result:?}"
+            );
+            // Block snapshot writes even if the tests run with elevated privileges.
+            fs::rename(
+                &storage_path,
+                storage_path.with_file_name("original-storage"),
+            )
+            .unwrap();
+            fs::write(&storage_path, b"not a directory").unwrap();
+            assert_eq!(
+                harness.manager.delete_fault("hvac", "0xFFFF"),
+                Err(Error::NotFound)
+            );
+            let result = clear(&harness);
+            assert!(
+                matches!(result, Err(Error::Storage(_))),
+                "expected a snapshot write error, got {result:?}"
+            );
+        }
+        _ => panic!("unknown clear test phase: {phase}"),
+    }
+    println!("\n{CHILD_COMPLETE}");
+    if phase == "clear" {
+        // Restart without giving a destructor a chance to persist the clear.
+        std::process::exit(0);
+    }
+}
 
-    // Delete all.
-    harness.manager.delete_all_faults("hvac").unwrap();
-
-    // Query — all faults should have default (cleared) status.
-    let faults = harness.manager.get_all_faults("hvac").unwrap();
-    for fault in &faults {
-        let status = fault.typed_status.as_ref().unwrap();
+fn assert_fault_statuses(harness: &TestHarness, expected: [bool; 3]) {
+    for ((path, code), active) in [
+        ("hvac", "0x7001"),
+        ("hvac", BLOWER_CODE),
+        ("ivi", DISPLAY_CODE),
+    ]
+    .into_iter()
+    .zip(expected)
+    {
+        let (fault, _) = harness.manager.get_fault(path, code).unwrap();
+        let status = fault.typed_status.unwrap();
         assert_eq!(
             status.test_failed,
-            Some(false),
-            "Fault {} should be cleared",
-            fault.code
+            Some(active),
+            "{path}/{code}: test_failed"
         );
         assert_eq!(
             status.confirmed_dtc,
-            Some(false),
-            "Fault {} should be cleared",
-            fault.code
+            Some(active),
+            "{path}/{code}: confirmed_dtc"
         );
     }
 }
