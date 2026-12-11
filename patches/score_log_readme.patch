@@ -1,0 +1,9 @@
+diff --git Cargo.toml Cargo.toml
+--- Cargo.toml
++++ Cargo.toml
+@@ -15,5 +15,4 @@
+ version.workspace = true
+ authors.workspace = true
+-readme.workspace = true
+ edition.workspace = true
+ 

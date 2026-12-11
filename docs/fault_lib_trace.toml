@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[codelinks]
+# Configuration for source tracing
+set_local_url = true            # Set to true to enable local code html and URL generation
+local_url_field = "local-url"   # Need's field name for local URL
+set_remote_url = true           # Set to true to enable remote url to be generated
+remote_url_field = "remote-url" # Need's field name for remote URL
+
+# Configuration for source tracing project "fault_lib"
+[codelinks.projects.fault_lib]
+remote_url_pattern = "https://github.com/eclipse-opensovd/fault-lib/blob/{commit}/{path}#L{line}" # URL pattern for remote source code
+
+[codelinks.projects.fault_lib.source_discover]
+src_dir = ".."
+exclude = ["docs/**"]
+comment_type = "rust"
+gitignore = true
+
+[codelinks.projects.fault_lib.analyse]
+get_need_id_refs = false
+get_oneline_needs = true
+
+[codelinks.projects.fault_lib.analyse.oneline_comment_style]
+# Configuration for oneline comment style
+start_sequence = "[[ " # Start sequence; the trailing space excludes TOML tables like `[[example]]`
+end_sequence = "]]"    # End sequence for the oneline comments; default is newline character
+field_split_char = "," # Character to split fields in the comment
+# Fields that are defined in the oneline comment style
+# Note: `links` must only point downwards (e.g. impl -> testset). Test comments
+# (test~/itest~) carry no links; they are referenced from a testset~ in
+# docs/05_verification/ instead (enforced in docs/conf.py).
+needs_fields = [
+  { "name" = "id", "type" = "str" },
+  { "name" = "title", "type" = "str" },
+  { "name" = "type", "type" = "str", "default" = "dimpl" },
+  { "name" = "links", "type" = "list[str]", "default" = [
+  ] },
+]
