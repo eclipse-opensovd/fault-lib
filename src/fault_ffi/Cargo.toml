@@ -34,12 +34,13 @@ unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
 
 [lints.clippy]
-pedantic = { level = "warn", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
 similar_names = "allow"
 indexing_slicing = "deny"
 unwrap_used = "deny"
 arithmetic_side_effects = "deny"
-clone_on_ref_ptr = "warn"
+string_slice = "deny"
+clone_on_ref_ptr = "deny"
 separated_literal_suffix = "deny"
 unimplemented = "deny"
 expect_used = "deny"
