@@ -44,24 +44,18 @@ S-Core integration default.
 a qualified S-Core shared-library release also needs the versioning, packaging,
 and CI controls listed in the assessment.
 
-The C++ target moves from `@opensovd_cpp_bindings//:fault_reporter` to
-`@score_fault_lib//src/fault_ffi:cpp_api` when `fault-lib` is a dependency module.
-For a Bazel integration, the consumer root needs the non-registry overrides and
-Rust 1.91.0 toolchain selection in [`MODULE.bazel`](../../MODULE.bazel), plus the
-registry and baselibs build settings in [`.bazelrc`](../../.bazelrc). Bzlmod
-does not inherit these settings from dependencies. The checked-in crate universe
-lock is generated for `fault-lib` as the root. With `rules_rust` 0.67.0, use a
-`local_path_override` to a writable copy at the matching revision and regenerate
-that copy's lock from the consumer root before building the application:
+For downstream Bazel builds, follow the [source repository setup](../../README.md#using-fault-lib-from-another-bazel-module).
+Use an integrity-pinned `http_archive` for distribution, or use `local_repository`
+as in [`bazel/consumer-test`](../../bazel/consumer-test/) for a local checkout.
+The consumer declares `fault_lib_crates` from the provider's Cargo manifest and
+lock, keeps the patch annotations in sync, and declares `rules_cc` and `platforms`
+directly. The provider's `MODULE.bazel` is not evaluated.
 
-```sh
-CARGO_BAZEL_REPIN=true CARGO_BAZEL_REPIN_ONLY=score_fault_lib_crates \
-    bazel build @score_fault_lib//src/fault_ffi:cpp_api
-```
-
-Keep the consumer-specific lock separate from `fault-lib`'s root lock. For
-binary integration, build `libfault_ffi` in `fault-lib` and link against it
-with both headers from the same revision.
+Use `@score_fault_lib//src/fault_ffi:c_api` from C or
+`@score_fault_lib//src/fault_ffi:cpp_api` from C++17. The latter replaces
+`@opensovd_cpp_bindings//:fault_reporter`. For binary integration, build
+`libfault_ffi` in `fault-lib` and link against it with both headers from the
+same revision.
 
 ## C++17 contract
 
@@ -141,7 +135,9 @@ cargo clippy --locked -p fault_ffi --all-targets -- -D warnings
 cargo +stable install cbindgen --version 0.29.2 --locked
 bash src/fault_ffi/tools/generate_header.sh
 bash src/fault_ffi/tools/generate_header.sh --check
-bazel test //src/fault_ffi:tests //src/fault_ffi:c_consumer //src/fault_ffi:cpp_consumer //src/fault_ffi:e2e
+bazel test //src/fault_ffi:fault_ffi_test //src/fault_ffi:c_consumer //src/fault_ffi:cpp_consumer
+# Linux only:
+bazel test //src/fault_ffi:e2e
 bash src/fault_ffi/tools/test_cpp_cargo.sh
 ```
 
@@ -166,6 +162,13 @@ unit tests without the native/IPC tests.
 
 Unsafe code is confined to `src/boundary.rs` and boundary integration tests.
 The original workspace's unsafe-code prohibition is unchanged for other crates.
+
+### Verify an immutable Bazel pin
+
+From a separate consumer workspace configured as above, build
+`@score_fault_lib//src/fault_ffi:cpp_api` from an integrity-pinned source archive.
+Link and run a C++17 application against that target. The build should leave the
+provider archive and `Cargo.lock` unchanged.
 
 ### Conformance test harness
 
