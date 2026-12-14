@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+
+name: Generate documentation & Requirements Tracing
+
+on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+      - 'gh-pages/*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_documentation_and_trace_requirements:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          submodules: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build Sphinx builder docker image for generating documentation
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: ./docs
+          file: ./docs/Dockerfile
+          push: false
+          tags: ghcr.io/${{ github.repository }}/sphinxdoc:latest
+          load: true
+          cache-from: |
+            type=gha,scope=sphinx-doc-${{ github.ref_name }}
+            type=gha,scope=sphinx-doc-main
+          cache-to: |
+            type=gha,scope=sphinx-doc-${{ github.ref_name }}
+      - name: Generate documentation & verify traceability
+        run: |
+          docker run --rm \
+            -e _JAVA_OPTIONS="-Djava.io.tmpdir=/tmp -Duser.home=/tmp" \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace/docs \
+            -u "$(id -u):$(id -g)" \
+            ghcr.io/${{ github.repository }}/sphinxdoc:latest \
+            bash -c "sphinx-build -W -b html . _build/html"
+      - name: Upload documentation (html)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: 'error'
+          name: 'fault-lib-docs'
+          retention-days: 7
+          path: |
+            docs/_build/html/
+  build_rustdoc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          submodules: false
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+      - name: Build docs
+        run: cargo doc --locked --no-deps -p common -p fault_lib -p dfm_lib
+      - name: Remove lock file
+        run: rm target/doc/.lock
+      - name: Add redirect
+        run: echo '<meta http-equiv="refresh" content="0;url=fault_lib/index.html">' > target/doc/index.html
+      - name: Upload documentation (rustdoc)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: 'error'
+          name: 'rustdoc'
+          retention-days: 7
+          path: |
+            target/doc/
+  deploy_to_github_pages:
+    runs-on: ubuntu-latest
+    needs:
+      - build_documentation_and_trace_requirements
+      - build_rustdoc
+    # only run on `main` and `gh-pages` branches and do not run on forks. GitHub Pages must be
+    # enabled for the repository first, set the variable DEPLOY_PAGES to `true` afterwards.
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/gh-pages/')) && github.event_name == 'push' && github.repository_owner == 'eclipse-opensovd' && vars.DEPLOY_PAGES == 'true'
+    permissions:
+      pages: write
+      id-token: write
+    # Only one Pages deployment may be in progress at a time. Serialize deployments
+    # across all runs; do not cancel an in-progress deployment, newer queued ones
+    # replace older pending ones.
+    concurrency:
+      group: github-pages-deployment
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download Sphinx documentation
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fault-lib-docs
+          path: pages/
+      - name: Download Rustdoc documentation
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rustdoc
+          path: pages/rustdoc/
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: pages/
+      # Allow the uploaded artifact to become visible to deploy-pages.
+      - name: Wait for Pages artifact visibility
+        run: sleep 10
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[graph]
+targets = [
+  "aarch64-unknown-linux-gnu",
+  "aarch64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+]
+
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+# This section is considered when running `cargo deny check advisories`
+# More documentation for the advisories section can be found here:
+# https://embarkstudios.github.io/cargo-deny/checks/advisories/cfg.html
+[advisories]
+ignore = []
+
+# This section is considered when running `cargo deny check licenses`
+# More documentation for the licenses section can be found here:
+# https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
+[licenses]
+# List of explicitly allowed licenses
+# See https://spdx.org/licenses/ for list of possible licenses
+# [possible values: any SPDX 3.11 short identifier (+ optional exception)].
+allow = ["Apache-2.0", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
+
+confidence-threshold = 0.8
+
+[[licenses.exceptions]]
+allow = ["0BSD"]
+name = "enum-iterator"
+version = "2"
+
+[[licenses.exceptions]]
+allow = ["0BSD"]
+name = "enum-iterator-derive"
+version = "1"
+
+# The manifests declare no license; the repository LICENSE is Apache-2.0 but
+# lies outside of the crate directories, where cargo-deny does not look for it.
+[[licenses.clarify]]
+name = "rust_kvs"
+expression = "Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "score_log"
+expression = "Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "score_log_fmt"
+expression = "Apache-2.0"
+license-files = []
+
+[[licenses.clarify]]
+name = "score_log_fmt_macro"
+expression = "Apache-2.0"
+license-files = []
+
+[licenses.private]
+ignore = true
+registries = []
+
+# This section is considered when running `cargo deny check bans`.
+# More documentation about the 'bans' section can be found here:
+# https://embarkstudios.github.io/cargo-deny/checks/bans/cfg.html
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = []
+deny = []
+
+# Certain crates/versions that will be skipped when doing duplicate detection.
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+  "https://github.com/eclipse-iceoryx/iceoryx2.git",
+  "https://github.com/eclipse-score/baselibs.git",
+  "https://github.com/eclipse-score/persistency.git",
+]
+
+[sources.allow-org]
+github = []
+gitlab = []
+bitbucket = []

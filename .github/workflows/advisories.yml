@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: 2026 Copyright (c) Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Advisories
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # Daily at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # GitHub handles (without @, separated by spaces or commas) that are assigned
+  # to and mentioned in advisory issues. Empty: issues are created without owner.
+  ADVISORY_RECIPIENTS: ""
+  # Days without any activity on an advisory issue before a reminder is posted.
+  REMINDER_INTERVAL_DAYS: "7"
+
+jobs:
+  advisories:
+    if: github.repository_owner == 'eclipse-opensovd'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          submodules: false
+      - name: Set up cargo-deny
+        id: setup
+        uses: ./.github/actions/setup-cargo-deny
+      - name: Check advisories
+        id: deny
+        run: |
+          set +e
+          cargo "+${{ steps.setup.outputs.toolchain }}" deny --locked --format json check advisories 2> "$RUNNER_TEMP/deny-advisories.jsonl"
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/deny-advisories.jsonl"
+      - name: Sync advisory issues
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          DENY_REPORT: ${{ runner.temp }}/deny-advisories.jsonl
+          DENY_EXIT_CODE: ${{ steps.deny.outputs.exit_code }}
+        with:
+          script: |
+            const syncAdvisoryIssues = require('./.github/scripts/advisory-issues.js');
+            await syncAdvisoryIssues({ github, context, core });

@@ -109,3 +109,9 @@ tools/puncover_tool/output/
 doc/doxygenOut
 doc/doc-coverage.info
 doc/DoxygenWarningLog.txt
+
+# Sphinx
+_build/
+
+# Bazel consumer test
+bazel/consumer-test/bazel-*

@@ -202,15 +202,18 @@ fn start_dfm_with_faults(
 
     let dfm = DiagnosticFaultManager::with_query_server(storage, dfm_registry);
 
-    // Wait for query server to be available (retry with timeout instead of fixed sleep)
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    // Wait for query server to be available (retry with timeout instead of fixed sleep).
+    // Connecting is not enough: the client creates the service if the server has not yet.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        match Iceoryx2DfmQuery::new() {
+        let reply = Iceoryx2DfmQuery::with_timeout(Duration::from_millis(100))
+            .and_then(|client| client.get_all_faults(entity));
+        match reply {
             Ok(_) => break,
             Err(_) if std::time::Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Err(e) => panic!("DFM query server not ready within 2s: {e}"),
+            Err(e) => panic!("DFM query server not ready within 5s: {e}"),
         }
     }
     // Allow DFM worker to process queued fault events after IPC is ready

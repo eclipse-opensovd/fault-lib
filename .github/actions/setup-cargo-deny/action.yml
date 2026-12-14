@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The Contributors to Eclipse OpenSOVD (see CONTRIBUTORS)
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+
+name: Set up cargo-deny
+description: Installs cargo-deny and the Rust toolchain it runs with
+
+inputs:
+  # Stable, independent of the nightly in rust-toolchain.toml.
+  toolchain:
+    description: Rust toolchain to build and run cargo-deny with
+    default: "1.88.0"
+  version:
+    description: cargo-deny version
+    default: "0.20.2"
+
+outputs:
+  toolchain:
+    description: Rust toolchain to run cargo-deny with
+    value: ${{ inputs.toolchain }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        cache: false
+    - name: Cache cargo-deny
+      id: cache
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ~/.cargo/bin/cargo-deny
+        key: cargo-deny-${{ runner.os }}-${{ runner.arch }}-${{ inputs.version }}
+    - name: Install cargo-deny
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo "+${{ inputs.toolchain }}" install --locked --version "${{ inputs.version }}" cargo-deny

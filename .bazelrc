@@ -8,18 +8,16 @@
 # terms of the Apache License Version 2.0 which is available at
 # https://www.apache.org/licenses/LICENSE-2.0
 
-build --java_language_version=17
-build --tool_java_language_version=17
-build --java_runtime_version=remotejdk_17
-build --tool_java_runtime_version=remotejdk_17
-build --@score-baselibs//score/json:base_library=nlohmann
-build --@score-baselibs//score/mw/log/flags:KRemote_Logging=False
-build --@score_baselibs//score/log_rust:safety_level=qm
+common --registry=https://bcr.bazel.build
+
+build --incompatible_strict_action_env
 
 test --test_output=errors
 
-common --registry=https://raw.githubusercontent.com/eclipse-score/bazel_registry/main/
-common --registry=https://bcr.bazel.build
-
-# allow empty globs for docs
-build --noincompatible_disallow_empty_glob
+# workaround for Xcode build tools using absolute paths on macOS
+build:macos-clt --repo_env=DEVELOPER_DIR=/Library/Developer/CommandLineTools
+build:macos-clt --action_env=DEVELOPER_DIR=/Library/Developer/CommandLineTools
+build:macos-clt --host_action_env=DEVELOPER_DIR=/Library/Developer/CommandLineTools
+# on macos we disable codegen strip to avoid issues with the latest version.
+build --enable_platform_specific_config
+build:macos --@rules_rust//rust/settings:extra_exec_rustc_flags=--codegen=strip=none

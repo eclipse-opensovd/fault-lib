@@ -21,7 +21,6 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
   ".bazelversion",
-  "ci/external_consumer/.bazelversion",
   ".yamlfmt",
   "Cargo.lock",
   ".vscode/extensions.json",

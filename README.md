@@ -21,7 +21,7 @@ defined by ISO 14229 (UDS) and exposes fault state through an
 
 ## 📂 Project Structure
 
-```
+```text
 fault-lib/
 ├── src/
 │   ├── common/          # Shared types: FaultId, FaultRecord, FaultCatalog, debounce …
@@ -31,14 +31,14 @@ fault-lib/
 ├── tests/
 │   └── integration/     # Integration tests (fault-lib ↔ DFM end-to-end)
 ├── examples/            # Runnable examples (DFM, SOVD fault manager, tst_app)
-├── docs/                # Sphinx / mdBook documentation
+├── docs/                # Sphinx documentation
 │   └── design/          # Architecture & design decisions
 ├── .github/workflows/   # CI/CD pipelines
 ├── .vscode/             # Recommended VS Code settings
-├── BUILD                # Root Bazel targets
+├── bazel/               # Bazel macros and consumer test
+├── BUILD.bazel          # Root Bazel targets
 ├── MODULE.bazel         # Bazel module dependencies (bzlmod)
 ├── Cargo.toml           # Rust workspace root
-├── project_config.bzl   # Project metadata for Bazel macros
 ├── LICENSE              # Apache-2.0
 └── README.md            # This file
 ```
@@ -84,7 +84,7 @@ cargo run -p dfm_lib --example dfm
 The `dfm` process uses hardcoded fault catalogs matching the JSON files in
 `src/fault_lib/tests/data/`.  When ready you will see:
 
-```
+```text
 [INFO  dfm_lib::fault_lib_communicator] FaultLibCommunicator listening...
 ```
 
@@ -132,6 +132,86 @@ exercising the full fault-lib - DFM - SOVD pipeline **without IPC**:
 
 ---
 
+## Using fault-lib from another Bazel module
+
+`rules_rust` 0.71.1 and later reject a crate universe without a lockfile in a
+non-root module, so fault-lib cannot be used with `bazel_dep`. Fetch it as a
+source archive instead. Its `MODULE.bazel` is then not evaluated, so the
+consuming module declares the crates of fault-lib itself.
+
+Add this to the `MODULE.bazel` of the consuming module:
+
+```starlark
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "score_fault_lib",
+    integrity = "sha256-...",
+    strip_prefix = "fault-lib-<commit>",
+    urls = ["https://github.com/eclipse-opensovd/fault-lib/archive/<commit>.tar.gz"],
+)
+
+bazel_dep(name = "rules_rust", version = "0.71.3")
+single_version_override(
+    module_name = "rules_rust",
+    version = "0.71.3",
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    versions = ["1.91.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+crate_universe = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+
+# Copy the annotations from fault-lib's MODULE.bazel here, with
+# "@score_fault_lib//patches:..." instead of "//patches:...".
+
+crate_universe.from_cargo(
+    name = "fault_lib_crates",
+    cargo_lockfile = "@score_fault_lib//:Cargo.lock",
+    manifests = ["@score_fault_lib//:Cargo.toml"],
+    skip_cargo_lockfile_overwrite = True,
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate_universe, "fault_lib_crates")
+```
+
+The repository names `score_fault_lib` and `fault_lib_crates` are required. Keep
+the crate annotations in sync when updating fault-lib.
+
+Then depend on the public targets in the root package:
+
+```starlark
+rust_binary(
+    name = "my_app",
+    srcs = ["main.rs"],
+    edition = "2024",
+    deps = [
+        "@score_fault_lib//:common",
+        "@score_fault_lib//:dfm_lib",
+        "@score_fault_lib//:fault_lib",
+    ],
+)
+```
+
+The Diagnostic Fault Manager executable is `@score_fault_lib//:dfm`. On macOS,
+also copy the `build:macos` options from fault-lib's `.bazelrc`.
+
+[`bazel/consumer-test`](bazel/consumer-test) is a complete consumer that CI
+builds. It uses `local_repository` instead of `http_archive`, to test the
+current sources.
+
+---
+
 ## 🛠 Quality Gates
 
 CI automatically runs these checks on every PR and push to `main`.
@@ -141,7 +221,6 @@ To run them locally before pushing:
 
 ```sh
 cargo fmt --all -- --check
-bazel test //:format.check
 ```
 
 ### Lint
@@ -161,11 +240,11 @@ bazel build //src/...
 bazel test //...
 ```
 
-### External Bazel consumer smoke
+### External Bazel consumer
 
 ```sh
-cd ci/external_consumer
-bazel build //:fault_lib_external_consumer_smoke
+cd bazel/consumer-test
+bazel build //...
 ```
 
 ### Miri (Undefined Behavior)
@@ -174,10 +253,22 @@ bazel build //:fault_lib_external_consumer_smoke
 cargo +nightly miri test --workspace
 ```
 
-### Copyright headers
+### Pre-commit hooks
+
+Formatting, linting and license headers are checked by the [pre-commit](https://pre-commit.com/)
+hooks. Running them requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
-bazel test //:copyright.check
+# Run all hooks
+uv run --group tools prek run --all-files
+# Install them as Git hooks
+uv run --group tools prek install
+```
+
+### Dependency policy
+
+```sh
+cargo deny check
 ```
 
 ---
@@ -188,21 +279,4 @@ bazel test //:copyright.check
 |----------|-------------|
 | [Design](docs/design/design.md) | Architecture and design decisions |
 
-To run a live preview of the documentation locally:
-
-```sh
-bazel run //docs:live_preview
-```
-
----
-
-## ⚙️ `project_config.bzl`
-
-Project-specific metadata used by Bazel macros (e.g., `dash_license_checker`):
-
-```python
-PROJECT_CONFIG = {
-    "asil_level": "QM",
-    "source_code": ["rust"],
-}
-```
+To build the documentation locally, see [docs/README.md](docs/README.md).
