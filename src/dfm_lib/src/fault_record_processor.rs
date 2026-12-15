@@ -34,7 +34,7 @@ use crate::{
     aging_manager::{AgingManager, AgingState},
     fault_catalog_registry::FaultCatalogRegistry,
     operation_cycle::OperationCycleTracker,
-    sovd_fault_storage::SovdFaultStateStorage,
+    sovd_fault_storage::{SovdFaultState, SovdFaultStateStorage},
 };
 
 /// Unique key for per-fault debounce state in DFM.
@@ -123,12 +123,13 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
         }
 
         // Read existing state to preserve counters and latched flags across events.
+        // A fault without a stored record has not completed a test yet.
         let mut state = self
             .storage
             .get(&path_str, &record.id)
             .ok()
             .flatten()
-            .unwrap_or_default();
+            .unwrap_or_else(SovdFaultState::untested);
 
         // Resolve whether this fault has an aging/reset policy configured.
         let reset_policy = self.lookup_reset_policy(&key, &record.id);
@@ -139,6 +140,8 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
                 state.confirmed_dtc = true;
                 state.pending_dtc = false;
                 state.test_failed_this_operation_cycle = true;
+                state.test_not_completed_this_operation_cycle = false;
+                state.test_not_completed_since_last_clear = false;
                 state.test_failed_since_last_clear = true;
 
                 // ISO 14229: WIR driven by descriptor compliance flags
@@ -157,6 +160,8 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
             fault::LifecycleStage::Passed => {
                 state.test_failed = false;
                 state.pending_dtc = false;
+                state.test_not_completed_this_operation_cycle = false;
+                state.test_not_completed_since_last_clear = false;
 
                 if reset_policy.is_some() {
                     // ISO 14229 aging: confirmed_dtc stays latched until
@@ -191,8 +196,9 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
                 state.pending_dtc = false;
             }
             fault::LifecycleStage::NotTested => {
-                state.test_not_completed_this_operation_cycle = true;
-                state.test_not_completed_since_last_clear = true;
+                // ISO 14229-1: no test result, so the status does not change.
+                // The test_not_completed_* flags are only set again by
+                // clear_dtc (both) and on_new_operation_cycle (this cycle).
             }
         }
 
@@ -319,14 +325,16 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
 
     /// Handle a "clear DTC" operation for a specific path.
     ///
-    /// ISO 14229: resets `*_since_last_clear` flags for all faults at this path.
+    /// ISO 14229: for all faults at this path, `test_failed_since_last_clear` is
+    /// cleared and `test_not_completed_since_last_clear` is set, because no test
+    /// has completed since the clear.
     /// This is triggered by diagnostic tool commands (UDS $14 `ClearDTC`).
     pub fn clear_dtc(&self, path: &str) {
         match self.storage.get_all(path) {
             Ok(faults) => {
                 for (fault_id, mut state) in faults {
                     state.test_failed_since_last_clear = false;
-                    state.test_not_completed_since_last_clear = false;
+                    state.test_not_completed_since_last_clear = true;
                     if let Err(e) = self.storage.put(path, &fault_id, state) {
                         error!("Failed to clear DTC flags for {fault_id:?}: {e}");
                     }
@@ -339,14 +347,16 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
 
     /// Handle a new operation cycle boundary.
     ///
-    /// ISO 14229: resets `*_this_operation_cycle` flags for all faults at this path.
+    /// ISO 14229: for all faults at this path, `test_failed_this_operation_cycle`
+    /// is cleared and `test_not_completed_this_operation_cycle` is set, because
+    /// no test has completed in the new cycle yet.
     /// Called when the operation cycle tracker detects a cycle transition.
     pub fn on_new_operation_cycle(&self, path: &str) {
         match self.storage.get_all(path) {
             Ok(faults) => {
                 for (fault_id, mut state) in faults {
                     state.test_failed_this_operation_cycle = false;
-                    state.test_not_completed_this_operation_cycle = false;
+                    state.test_not_completed_this_operation_cycle = true;
                     if let Err(e) = self.storage.put(path, &fault_id, state) {
                         error!("Failed to reset cycle flags for {fault_id:?}: {e}");
                     }
@@ -545,7 +555,8 @@ mod processor_tests {
         let state = state.unwrap();
         assert!(
             state.test_not_completed_this_operation_cycle,
-            "NotTested should set test_not_completed_this_operation_cycle=true"
+            "a new fault reported NotTested should keep \
+             test_not_completed_this_operation_cycle=true"
         );
     }
 }
@@ -893,7 +904,8 @@ mod iso14229_tests {
     // clear_dtc tests
     // ========================================================================
 
-    /// `clear_dtc` resets *_`since_last_clear` flags.
+    /// `clear_dtc` clears `test_failed_since_last_clear` and sets
+    /// `test_not_completed_since_last_clear`.
     #[test]
     fn clear_dtc_resets_since_last_clear_flags() {
         let fault_id = FaultId::Numeric(710);
@@ -925,8 +937,8 @@ mod iso14229_tests {
             "clear_dtc should reset test_failed_since_last_clear"
         );
         assert!(
-            !state.test_not_completed_since_last_clear,
-            "clear_dtc should reset test_not_completed_since_last_clear"
+            state.test_not_completed_since_last_clear,
+            "clear_dtc should set test_not_completed_since_last_clear"
         );
         // Other flags preserved
         assert!(state.test_failed, "clear_dtc should not affect test_failed");
@@ -936,7 +948,8 @@ mod iso14229_tests {
     // on_new_operation_cycle tests
     // ========================================================================
 
-    /// `on_new_operation_cycle` resets *_`this_operation_cycle` flags.
+    /// `on_new_operation_cycle` clears `test_failed_this_operation_cycle` and sets
+    /// `test_not_completed_this_operation_cycle`.
     #[test]
     fn new_operation_cycle_resets_this_cycle_flags() {
         let registry = make_registry();
@@ -966,8 +979,8 @@ mod iso14229_tests {
             "new cycle should reset test_failed_this_operation_cycle"
         );
         assert!(
-            !state.test_not_completed_this_operation_cycle,
-            "new cycle should reset test_not_completed_this_operation_cycle"
+            state.test_not_completed_this_operation_cycle,
+            "new cycle should set test_not_completed_this_operation_cycle"
         );
         // Other flags preserved
         assert!(state.test_failed, "new cycle should not affect test_failed");
@@ -1021,5 +1034,61 @@ mod iso14229_tests {
         assert!(state.test_failed_this_operation_cycle);
         assert!(state.test_failed_since_last_clear);
         assert_eq!(state.occurrence_counter, 2);
+    }
+
+    /// A completed test (`Failed` or `Passed`) clears both `test_not_completed_*` flags.
+    #[test]
+    fn completed_test_clears_not_completed_flags() {
+        for stage in [LifecycleStage::Failed, LifecycleStage::Passed] {
+            let storage = Arc::new(InMemoryStorage::new());
+            let mut processor = make_processor(Arc::clone(&storage), make_registry());
+            let path = make_path("test_entity");
+            let fault_id = FaultId::Numeric(42);
+
+            processor.process_record(
+                &path,
+                &make_record(fault_id.clone(), LifecycleStage::NotTested),
+            );
+            processor.process_record(&path, &make_record(fault_id.clone(), stage));
+
+            let state = storage.get("test_entity", &fault_id).unwrap().unwrap();
+            assert!(
+                !state.test_not_completed_this_operation_cycle,
+                "{stage:?} should clear test_not_completed_this_operation_cycle"
+            );
+            assert!(
+                !state.test_not_completed_since_last_clear,
+                "{stage:?} should clear test_not_completed_since_last_clear"
+            );
+        }
+    }
+
+    /// A later `NotTested` does not set the `test_not_completed_*` flags again.
+    #[test]
+    fn not_tested_after_completed_test_keeps_not_completed_flags_clear() {
+        let storage = Arc::new(InMemoryStorage::new());
+        let mut processor = make_processor(Arc::clone(&storage), make_registry());
+        let path = make_path("test_entity");
+        let fault_id = FaultId::Numeric(42);
+
+        processor.process_record(
+            &path,
+            &make_record(fault_id.clone(), LifecycleStage::Failed),
+        );
+        processor.process_record(
+            &path,
+            &make_record(fault_id.clone(), LifecycleStage::NotTested),
+        );
+
+        let state = storage.get("test_entity", &fault_id).unwrap().unwrap();
+        assert!(
+            !state.test_not_completed_this_operation_cycle,
+            "NotTested should not set test_not_completed_this_operation_cycle"
+        );
+        assert!(
+            !state.test_not_completed_since_last_clear,
+            "NotTested should not set test_not_completed_since_last_clear"
+        );
+        assert!(state.test_failed, "NotTested should not change test_failed");
     }
 }

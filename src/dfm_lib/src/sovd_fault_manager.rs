@@ -333,15 +333,15 @@ impl<S: SovdFaultStateStorage> SovdFaultManager<S> {
 
         for descriptor in descriptors {
             // All registered faults are returned regardless of their current state.
-            // Faults without a stored record use the default (clear) status.
+            // Faults without a stored record have not completed a test yet.
             // This matches SOVD/UDS semantics where the diagnostic tool sees all
             // known faults and their current DTC status flags.
             let state = match self.storage.get(path, &descriptor.id) {
                 Ok(Some(s)) => s,
-                Ok(None) => SovdFaultState::default(),
+                Ok(None) => SovdFaultState::untested(),
                 Err(e) => {
                     tracing::warn!("Failed to read state for {:?}: {}", descriptor.id, e);
-                    SovdFaultState::default()
+                    SovdFaultState::untested()
                 }
             };
 
@@ -371,10 +371,10 @@ impl<S: SovdFaultStateStorage> SovdFaultManager<S> {
             return Err(Error::NotFound);
         };
         // All registered faults are returned regardless of their current state.
-        // Faults without a stored record use the default (clear) status.
+        // Faults without a stored record have not completed a test yet.
         let state = match self.storage.get(path, &fault_id) {
             Ok(Some(s)) => s,
-            Ok(None) => SovdFaultState::default(),
+            Ok(None) => SovdFaultState::untested(),
             Err(e) => {
                 return Err(Error::Storage(format!("{e:?}")));
             }
@@ -762,6 +762,26 @@ mod sovd_manager_tests {
 
         assert!(registry.get("my_entity").is_some());
         assert!(registry.get("nonexistent").is_none());
+    }
+
+    /// A catalog fault without a stored record is reported as not yet tested.
+    #[test]
+    fn fault_without_record_reports_not_completed() {
+        let storage = Arc::new(InMemoryStorage::new());
+        let registry = make_text_registry();
+        let manager = SovdFaultManager::new(storage, registry);
+
+        let faults = manager.get_all_faults("test_entity").unwrap();
+        let fault = faults.iter().find(|f| f.code == "fault_a").unwrap();
+        let status = fault.typed_status.as_ref().unwrap();
+        assert_eq!(status.test_not_completed_since_last_clear, Some(true));
+        assert_eq!(status.test_not_completed_this_operation_cycle, Some(true));
+        assert_eq!(status.test_failed, Some(false));
+        // testNotCompletedSinceLastClear=1, testNotCompletedThisOpCycle=1 -> 0x10 | 0x40 = 0x50
+        assert_eq!(status.mask.as_deref(), Some("0x50"));
+
+        let (fault, _) = manager.get_fault("test_entity", "fault_a").unwrap();
+        assert_eq!(fault.status.get("mask"), Some(&"0x50".to_string()));
     }
 
     /// `get_fault` returns `NotFound` for a fault ID not in the catalog.
