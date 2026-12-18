@@ -64,9 +64,7 @@ impl From<InitError> for Error {
     fn from(error: InitError) -> Self {
         match error {
             InitError::AlreadyInitialized => Self::new(FL_ALREADY_INITIALIZED, error.to_string()),
-            InitError::CatalogVerification(SinkError::Other(message)) => {
-                Self::new(FL_CATALOG_ERROR, message)
-            }
+            InitError::CatalogRejected => Self::new(FL_CATALOG_ERROR, error.to_string()),
             InitError::CatalogVerification(sink) => sink.into(),
             _ => Self::new(FL_TRANSPORT_ERROR, error.to_string()),
         }
@@ -220,6 +218,21 @@ mod tests {
         assert_eq!(
             Error::from(ReporterError::SinkNotAvailable(SinkError::TransportDown)).status,
             FL_TRANSPORT_ERROR
+        );
+    }
+
+    #[test]
+    fn catalog_rejection_and_verification_failure_have_distinct_statuses() {
+        assert_eq!(
+            Error::from(InitError::CatalogRejected).status,
+            FL_CATALOG_ERROR,
+        );
+        assert_eq!(
+            Error::from(InitError::CatalogVerification(SinkError::Other(
+                "hash check subscriber not initialised".into(),
+            )))
+            .status,
+            FL_TRANSPORT_ERROR,
         );
     }
 }
