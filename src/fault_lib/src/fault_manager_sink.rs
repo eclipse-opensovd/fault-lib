@@ -292,10 +292,10 @@ impl FaultSinkApi for FaultManagerSink {
                 warn!("Event queue full, dropping event");
                 Err(SinkError::QueueFull)
             }
-            Err(TrySendError::Disconnected(_)) => Err(FaultManagerError::SendError(
-                "Cannot send event: channel disconnected".into(),
-            )
-            .into()),
+            Err(TrySendError::Disconnected(_)) => {
+                warn!("Cannot send event: channel disconnected");
+                Err(SinkError::TransportDown)
+            }
         }
     }
 
@@ -322,10 +322,10 @@ impl FaultSinkApi for FaultManagerSink {
                 warn!("Fault queue full, dropping record");
                 Err(SinkError::QueueFull)
             }
-            Err(TrySendError::Disconnected(_)) => Err(FaultManagerError::SendError(
-                "Cannot send event: channel disconnected".into(),
-            )
-            .into()),
+            Err(TrySendError::Disconnected(_)) => {
+                warn!("Cannot send event: channel disconnected");
+                Err(SinkError::TransportDown)
+            }
         }
     }
 
@@ -346,10 +346,8 @@ impl FaultSinkApi for FaultManagerSink {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => return Err(SinkError::QueueFull),
             Err(TrySendError::Disconnected(_)) => {
-                return Err(FaultManagerError::SendError(
-                    "Cannot send hash check: channel disconnected".into(),
-                )
-                .into());
+                warn!("Cannot send hash check: channel disconnected");
+                return Err(SinkError::TransportDown);
             }
         }
         // this will wait for the response
@@ -622,7 +620,7 @@ mod tests {
             common::types::Sha256Vec::default(),
         ));
         let result = <FaultManagerSink as FaultSinkApi>::send_event(&client, event);
-        assert!(result.is_err());
+        assert_eq!(result, Err(SinkError::TransportDown));
     }
 
     // ---------- drop behavior ----------
