@@ -200,15 +200,15 @@ fn start_dfm_with_faults(
             .collect(),
     );
 
+    // The client can create the query service. Keep it alive across retries so
+    // a timed-out probe cannot remove the service while the DFM is opening it.
+    let probe = Iceoryx2DfmQuery::with_timeout(Duration::from_millis(100)).expect("IPC probe");
     let dfm = DiagnosticFaultManager::with_query_server(storage, dfm_registry);
 
-    // Wait for query server to be available (retry with timeout instead of fixed sleep).
-    // Connecting is not enough: the client creates the service if the server has not yet.
+    // Wait for a reply to confirm that the query server is running.
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        let reply = Iceoryx2DfmQuery::with_timeout(Duration::from_millis(100))
-            .and_then(|client| client.get_all_faults(entity));
-        match reply {
+        match probe.get_all_faults(entity) {
             Ok(_) => break,
             Err(_) if std::time::Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));

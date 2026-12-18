@@ -99,6 +99,9 @@ cargo run -p fault_lib --features testutils --example tst_app -- -c src/fault_li
 The `tst_app` reporter loops 20 times over every fault in the catalog,
 alternating between `Failed` and `Passed` with a 200 ms delay.
 
+For C/C++ applications, see the [reporter C ABI and C++17 binding](src/fault_ffi/README.md)
+and the [runnable C++17 example](examples/cpp_reporter/README.md).
+
 ### 4️⃣ Run Tests
 
 ```sh
@@ -205,6 +208,17 @@ rust_binary(
 
 The Diagnostic Fault Manager executable is `@score_fault_lib//:dfm`. On macOS,
 also copy the `build:macos` options from fault-lib's `.bazelrc`.
+
+C and C++17 consumers can use `@score_fault_lib//src/fault_ffi:c_api` and
+`@score_fault_lib//src/fault_ffi:cpp_api`. Add these direct dependencies to the
+consumer's `MODULE.bazel` for the reporter's Bazel package:
+
+```starlark
+bazel_dep(name = "rules_cc", version = "0.2.8")
+bazel_dep(name = "platforms", version = "1.1.0")
+```
+
+See the [reporter binding guide](src/fault_ffi/README.md) for linking and testing.
 
 [`bazel/consumer-test`](bazel/consumer-test) is a complete consumer that CI
 builds. It uses `local_repository` instead of `http_archive`, to test the

@@ -46,11 +46,14 @@ pub enum InitError {
     #[error("FaultApi already initialized")]
     AlreadyInitialized,
 
-    #[error("catalog hash verification failed: {0}")]
+    #[error("could not verify the catalog hash with the DFM: {0}")]
     CatalogVerification(#[from] SinkError),
 
     #[error("IPC sink initialization failed: {0}")]
     SinkInit(#[from] SinkInitError),
+
+    #[error("DFM rejected the fault catalog")]
+    CatalogRejected,
 }
 
 /// `FaultApi` is the long-lived handle that wires a sink and logger together.
@@ -67,7 +70,7 @@ impl FaultApi {
     /// # Errors
     ///
     /// Returns `InitError::AlreadyInitialized` if called more than once.
-    /// Returns `InitError::CatalogVerification` if catalog hash check fails.
+    /// Returns `InitError::CatalogRejected` if catalog hash check fails.
     #[tracing::instrument(skip(catalog))]
     pub fn try_new(catalog: FaultCatalog) -> Result<FaultApi, InitError> {
         let _guard = INIT_GUARD
@@ -92,9 +95,7 @@ impl FaultApi {
         // Validate catalog hash BEFORE committing to global state.
         // On failure the caller can retry with different input.
         if !concrete_sink.check_catalog_hash(&catalog)? {
-            return Err(InitError::CatalogVerification(SinkError::Other(
-                "catalog hash mismatch with DFM".into(),
-            )));
+            return Err(InitError::CatalogRejected);
         }
 
         let sink: Arc<dyn FaultSinkApi> = Arc::new(concrete_sink);
@@ -310,7 +311,7 @@ mod tests {
     fn init_error_catalog_verification_display() {
         let err = InitError::CatalogVerification(SinkError::TransportDown);
         let msg = format!("{err}");
-        assert!(msg.contains("catalog hash verification failed"));
+        assert!(msg.contains("could not verify the catalog hash with the DFM"));
     }
 
     // ---- Enabling condition error paths ----

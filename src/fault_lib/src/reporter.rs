@@ -144,6 +144,12 @@ impl ReporterApi for Reporter {
     }
 
     fn publish(&mut self, path: &str, record: FaultRecord) -> Result<(), SinkError> {
+        if let Err(error) = crate::fault_manager_sink::validate_path(path) {
+            if let Some(hook) = &self.log_hook {
+                hook.on_error(&record, &error);
+            }
+            return Err(error);
+        }
         let now = Instant::now();
 
         // Reset debouncer on lifecycle stage transitions (e.g. Passed → Failed)
@@ -576,6 +582,39 @@ mod design_tests {
             2,
             "Events after min_count should pass through"
         );
+    }
+
+    #[test]
+    fn invalid_paths_do_not_advance_debounce() {
+        let descriptor = stub_descriptor(
+            FaultId::Numeric(2),
+            to_static_short_string("CountWindow").unwrap(),
+            Some(DebounceMode::CountWithinWindow {
+                min_count: 2,
+                window: Duration::from_secs(60).into(),
+            }),
+            None,
+        );
+        let sink = Arc::new(RecordingSink::new());
+        let mut reporter = make_reporter_with_descriptor(Arc::clone(&sink) as _, descriptor);
+        let record = reporter.create_record(LifecycleStage::Failed);
+        let long_path = "x".repeat(129);
+        for path in ["../bad", "hvac\0bad", "hväc", "", long_path.as_str()] {
+            assert!(matches!(
+                reporter.publish(path, record.clone()),
+                Err(SinkError::BadDescriptor(_))
+            ));
+            assert_eq!(reporter.last_stage, LifecycleStage::NotTested);
+        }
+        assert_eq!(sink.count(), 0);
+        reporter.publish("hvac", record.clone()).unwrap();
+        assert_eq!(
+            sink.count(),
+            0,
+            "invalid reports must not count toward debounce"
+        );
+        reporter.publish("hvac", record).unwrap();
+        assert_eq!(sink.count(), 1);
     }
 
     /// `HoldTime` suppresses until the configured duration has elapsed since first event.
@@ -1074,6 +1113,62 @@ mod design_tests {
             0,
             "on_publish should not be called on failure"
         );
+    }
+
+    #[test]
+    fn invalid_path_notifies_hook_without_resetting_debounce() {
+        #[derive(Default)]
+        struct RecordingLogHook {
+            publish_count: AtomicU32,
+            errors: std::sync::Mutex<Vec<(FaultRecord, SinkError)>>,
+        }
+
+        impl LogHook for RecordingLogHook {
+            fn on_publish(&self, _record: &FaultRecord) {
+                self.publish_count.fetch_add(1, Ordering::SeqCst);
+            }
+
+            fn on_error(&self, record: &FaultRecord, error: &SinkError) {
+                self.errors
+                    .lock()
+                    .unwrap()
+                    .push((record.clone(), error.clone()));
+            }
+        }
+
+        let descriptor = stub_descriptor(
+            FaultId::Numeric(42),
+            to_static_short_string("DebouncedHook").unwrap(),
+            Some(DebounceMode::CountWithinWindow {
+                min_count: 2,
+                window: Duration::from_secs(60).into(),
+            }),
+            None,
+        );
+        let sink = Arc::new(RecordingSink::new());
+        let hook = Arc::new(RecordingLogHook::default());
+        let mut reporter = make_reporter_with_descriptor(Arc::clone(&sink) as _, descriptor);
+        reporter.log_hook = Some(Arc::clone(&hook) as _);
+
+        let passed = reporter.create_record(LifecycleStage::Passed);
+        reporter.publish("hvac", passed.clone()).unwrap();
+        assert_eq!(sink.count(), 0);
+        assert_eq!(hook.publish_count.load(Ordering::SeqCst), 0);
+        assert!(hook.errors.lock().unwrap().is_empty());
+
+        // A valid Failed report would reset debounce after the preceding Passed.
+        let failed = reporter.create_record(LifecycleStage::Failed);
+        let error = reporter.publish("../bad", failed.clone()).unwrap_err();
+        assert!(matches!(&error, SinkError::BadDescriptor(_)));
+        assert_eq!(hook.errors.lock().unwrap().as_slice(), &[(failed, error)]);
+        assert_eq!(reporter.last_stage, LifecycleStage::Passed);
+        assert_eq!(sink.count(), 0);
+        assert_eq!(hook.publish_count.load(Ordering::SeqCst), 0);
+
+        reporter.publish("hvac", passed).unwrap();
+        assert_eq!(sink.count(), 1);
+        assert_eq!(hook.publish_count.load(Ordering::SeqCst), 1);
+        assert_eq!(hook.errors.lock().unwrap().len(), 1);
     }
 
     /// REQ-10: Publish works without log hook (backward compatible).
