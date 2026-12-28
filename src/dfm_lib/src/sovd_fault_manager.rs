@@ -784,6 +784,35 @@ mod sovd_manager_tests {
         assert_eq!(fault.status.get("mask"), Some(&"0x50".to_string()));
     }
 
+    /// Pins the status of a new fault whose first report is `PreFailed`.
+    ///
+    /// `PreFailed` sets the failed bits but leaves the `test_not_completed_*`
+    /// bits of a new fault set, so the byte reads "failed this cycle" and "not
+    /// completed this cycle" at once. ISO 14229-1 does not allow that combination.
+    /// The root cause (`PreFailed` setting the failed bits) is tracked in #10;
+    /// this test makes a change to it visible.
+    #[test]
+    fn new_fault_first_reported_prefailed_status_is_pinned() {
+        let storage = Arc::new(InMemoryStorage::new());
+        let registry = make_text_registry();
+        let mut processor =
+            make_processor_with_registry(Arc::clone(&storage), Arc::clone(&registry));
+        let path = make_path("test_entity");
+
+        let record = make_record(
+            FaultId::Text(to_static_short_string("fault_a").unwrap()),
+            LifecycleStage::PreFailed,
+        );
+        processor.process_record(&path, &record);
+
+        let manager = SovdFaultManager::new(storage, registry);
+        let (fault, _) = manager.get_fault("test_entity", "fault_a").unwrap();
+        // testFailed, testFailedThisOpCycle, pendingDTC, testNotCompletedSinceLastClear,
+        // testFailedSinceLastClear, testNotCompletedThisOpCycle
+        // -> 0x01 | 0x02 | 0x04 | 0x10 | 0x20 | 0x40 = 0x77
+        assert_eq!(fault.status.get("mask"), Some(&"0x77".to_string()));
+    }
+
     /// `get_fault` returns `NotFound` for a fault ID not in the catalog.
     #[test]
     fn get_fault_missing_id_returns_not_found() {

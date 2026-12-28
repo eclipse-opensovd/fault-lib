@@ -325,16 +325,21 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
 
     /// Handle a "clear DTC" operation for a specific path.
     ///
-    /// ISO 14229: for all faults at this path, `test_failed_since_last_clear` is
-    /// cleared and `test_not_completed_since_last_clear` is set, because no test
-    /// has completed since the clear.
-    /// This is triggered by diagnostic tool commands (UDS $14 `ClearDTC`).
+    /// ISO 14229-1: for all faults at this path, `test_failed_since_last_clear`
+    /// is cleared, and `test_not_completed_since_last_clear` and
+    /// `test_not_completed_this_operation_cycle` are set, because no test has
+    /// completed since the clear.
+    ///
+    /// The library does not call this on its own. The user of the library has to
+    /// call it when a diagnostic tester clears DTCs (UDS $14
+    /// `ClearDiagnosticInformation`).
     pub fn clear_dtc(&self, path: &str) {
         match self.storage.get_all(path) {
             Ok(faults) => {
                 for (fault_id, mut state) in faults {
                     state.test_failed_since_last_clear = false;
                     state.test_not_completed_since_last_clear = true;
+                    state.test_not_completed_this_operation_cycle = true;
                     if let Err(e) = self.storage.put(path, &fault_id, state) {
                         error!("Failed to clear DTC flags for {fault_id:?}: {e}");
                     }
@@ -347,10 +352,14 @@ impl<S: SovdFaultStateStorage> FaultRecordProcessor<S> {
 
     /// Handle a new operation cycle boundary.
     ///
-    /// ISO 14229: for all faults at this path, `test_failed_this_operation_cycle`
+    /// ISO 14229-1: for all faults at this path, `test_failed_this_operation_cycle`
     /// is cleared and `test_not_completed_this_operation_cycle` is set, because
     /// no test has completed in the new cycle yet.
-    /// Called when the operation cycle tracker detects a cycle transition.
+    ///
+    /// The library does not call this on its own; in particular the
+    /// `OperationCycleTracker` does not reach the processor. The user of the
+    /// library has to call it at the start of each operation cycle, otherwise
+    /// `test_not_completed_this_operation_cycle` is never set again.
     pub fn on_new_operation_cycle(&self, path: &str) {
         match self.storage.get_all(path) {
             Ok(faults) => {
@@ -904,8 +913,8 @@ mod iso14229_tests {
     // clear_dtc tests
     // ========================================================================
 
-    /// `clear_dtc` clears `test_failed_since_last_clear` and sets
-    /// `test_not_completed_since_last_clear`.
+    /// `clear_dtc` clears `test_failed_since_last_clear` and sets both
+    /// `test_not_completed_*` flags.
     #[test]
     fn clear_dtc_resets_since_last_clear_flags() {
         let fault_id = FaultId::Numeric(710);
@@ -939,6 +948,10 @@ mod iso14229_tests {
         assert!(
             state.test_not_completed_since_last_clear,
             "clear_dtc should set test_not_completed_since_last_clear"
+        );
+        assert!(
+            state.test_not_completed_this_operation_cycle,
+            "clear_dtc should set test_not_completed_this_operation_cycle"
         );
         // Other flags preserved
         assert!(state.test_failed, "clear_dtc should not affect test_failed");
