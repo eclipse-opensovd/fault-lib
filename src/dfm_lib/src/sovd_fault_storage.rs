@@ -79,6 +79,19 @@ pub struct SovdFaultState {
 }
 
 impl SovdFaultState {
+    /// State of a fault without a stored record: no test has completed yet.
+    ///
+    /// ISO 14229-1: `testNotCompletedSinceLastClear` and
+    /// `testNotCompletedThisOperationCycle` are set, all other flags are clear.
+    #[must_use]
+    pub(crate) fn untested() -> Self {
+        Self {
+            test_not_completed_this_operation_cycle: true,
+            test_not_completed_since_last_clear: true,
+            ..Self::default()
+        }
+    }
+
     /// Record a new fault occurrence: increment counter and update timestamps.
     pub(crate) fn record_occurrence(&mut self, now_secs: u64) {
         self.occurrence_counter = self.occurrence_counter.saturating_add(1);

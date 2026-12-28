@@ -117,14 +117,14 @@ fn prefailed_then_failed_confirms_dtc() {
     );
 }
 
-/// **Scenario**: `NotTested` marks the test-not-completed flag.
+/// **Scenario**: `NotTested` on a new fault keeps the test-not-completed flag.
 ///
 /// When a diagnostic monitor cannot complete (e.g., preconditions not met),
-/// it reports `NotTested`. This sets the ISO 14229 bit for
-/// "test not completed this operation cycle".
+/// it reports `NotTested`. A fault that has not completed a test yet keeps the
+/// ISO 14229 bit for "test not completed this operation cycle" set.
 #[test]
 #[serial]
-fn not_tested_sets_incomplete_flag() {
+fn new_fault_reports_incomplete_flag_after_not_tested() {
     let mut harness = TestHarness::new(vec![hvac_catalog_config()]);
     harness.clean_catalogs(&["hvac"]);
     let path = make_path("hvac");
@@ -139,7 +139,7 @@ fn not_tested_sets_incomplete_flag() {
     assert_eq!(
         status.test_not_completed_this_operation_cycle,
         Some(true),
-        "NotTested sets test_not_completed_this_operation_cycle"
+        "a new fault reported NotTested keeps test_not_completed_this_operation_cycle"
     );
 }
 
